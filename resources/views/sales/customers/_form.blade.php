@@ -19,6 +19,11 @@
     $municipalities = filled($selectedDepartment)
         ? \App\Support\ElSalvadorGeo::municipalityNames($selectedDepartment)
         : [];
+    $storedPhones = \App\Support\PhoneNumbers::tokens($customer?->phone);
+    $phonePrimaryKey = $namePrefix !== '' ? "{$namePrefix}.phone" : 'phone';
+    $phoneSecondaryKey = $namePrefix !== '' ? "{$namePrefix}.phone_secondary" : 'phone_secondary';
+    $phoneValue = old($phonePrimaryKey, $storedPhones[0] ?? '');
+    $phoneSecondaryValue = old($phoneSecondaryKey, $storedPhones[1] ?? '');
 @endphp
 
 @if ($showCode)
@@ -84,14 +89,15 @@
     </div>
 </div>
 
+<div class="field">
+    <label for="{{ $namePrefix }}email">Email</label>
+    <input id="{{ $namePrefix }}email" type="email" name="{{ $field('email') }}" value="{{ $old('email') }}">
+</div>
+
 <div class="grid-2">
     <div class="field">
-        <label for="{{ $namePrefix }}email">Email</label>
-        <input id="{{ $namePrefix }}email" type="email" name="{{ $field('email') }}" value="{{ $old('email') }}">
-    </div>
-    <div class="field">
-        <label for="{{ $namePrefix }}phone">Teléfono</label>
-        <input id="{{ $namePrefix }}phone" type="text" name="{{ $field('phone') }}" value="{{ $old('phone') }}">
+        <label for="{{ $namePrefix }}phone">Teléfono{{ ($phoneRequired ?? false) ? ' *' : '' }}</label>
+        <input id="{{ $namePrefix }}phone" type="text" name="{{ $field('phone') }}" value="{{ $phoneValue }}" inputmode="tel" autocomplete="tel" @if ($phoneRequired ?? false) data-required-when-visible @endif>
         @isset($phoneAlertId)
             <div
                 id="{{ $phoneAlertId }}"
@@ -111,6 +117,11 @@
         @isset($phonePrefillHintId)
             <p id="{{ $phonePrefillHintId }}" class="muted" style="display:none;margin:.4rem 0 0;font-size:.85rem"></p>
         @endisset
+    </div>
+    <div class="field">
+        <label for="{{ $namePrefix }}phone_secondary">Otro teléfono (opcional)</label>
+        <input id="{{ $namePrefix }}phone_secondary" type="text" name="{{ $field('phone_secondary') }}" value="{{ $phoneSecondaryValue }}" inputmode="tel" autocomplete="tel">
+        <p class="muted" style="margin:.35rem 0 0">T&amp;T usa el primero; este va en observaciones.</p>
     </div>
 </div>
 

@@ -15,6 +15,13 @@
         ];
     });
     $pendingOnDemand = $pendingOnDemand ?? [];
+    $scanMap = [];
+    foreach ($products as $product) {
+        $scanMap[strtoupper((string) $product->code)] = ['product_id' => $product->id, 'supplier_id' => null, 'barcode' => false];
+        foreach ($product->barcodes as $barcode) {
+            $scanMap[$barcode->code] = ['product_id' => $product->id, 'supplier_id' => $barcode->supplier_id, 'barcode' => true];
+        }
+    }
 @endphp
 
 <div class="topbar">
@@ -34,6 +41,14 @@
 <div class="card">
     <form method="POST" action="{{ route('inventory.stock.store') }}">
         @csrf
+        <div class="field" style="padding:.85rem 1rem;border:1px dashed var(--line);border-radius:8px;background:#fafafa">
+            <label for="barcode">Código de barras del proveedor (opcional)</label>
+            <input id="barcode" type="text" name="barcode" value="{{ old('barcode') }}" autocomplete="off" autofocus
+                   placeholder="Escanea el código de la caja / producto">
+            <div id="scan-status" class="muted" style="margin-top:.4rem;font-size:.88rem">
+                Si el proveedor trae código de barras, escanéalo: se elige el producto solo. Si es nuevo, elige el producto y queda guardado para vender con el lector en el POS.
+            </div>
+        </div>
         <div class="grid-2">
             <div class="field">
                 <label for="product_id">Producto *</label>
@@ -174,6 +189,99 @@
     quantityInput?.addEventListener('input', updateHint);
 
     fillSuppliers();
+
+    const scanMap = @json($scanMap);
+    const barcodeInput = document.getElementById('barcode');
+    const scanStatus = document.getElementById('scan-status');
+    const productLabel = (id) => productSelect.querySelector(`option[value="${id}"]`)?.textContent.trim().replace(/\s+/g, ' ') || '';
+    const setStatus = (html, tone) => {
+        scanStatus.innerHTML = html;
+        scanStatus.style.color = tone === 'warn' ? '#92400e' : (tone === 'ok' ? '#166534' : '');
+        scanStatus.classList.toggle('muted', !tone);
+    };
+    const setSelect = (select, value) => {
+        if (select.tomselect) {
+            select.tomselect.setValue(String(value), true);
+        } else {
+            select.value = String(value);
+        }
+    };
+    let lastCode = '';
+
+    const handleScan = (raw) => {
+        const code = raw.trim().toUpperCase().replace(/'/g, '-');
+        if (!code) return;
+        barcodeInput.value = code;
+        const hit = scanMap[code];
+
+        if (hit && code === lastCode && String(productSelect.value) === String(hit.product_id)) {
+            quantityInput.value = String(Number(quantityInput.value || 0) + 1);
+            updateHint();
+            setStatus(`✓ ${productLabel(hit.product_id)} · cantidad ${quantityInput.value}`, 'ok');
+            return;
+        }
+        lastCode = code;
+
+        if (!hit) {
+            setStatus(`Código nuevo <strong>${code}</strong>: elige el producto abajo. Al registrar la entrada queda vinculado y el POS lo reconocerá.`, 'warn');
+            productSelect.tomselect ? productSelect.tomselect.focus() : productSelect.focus();
+            return;
+        }
+
+        if (String(productSelect.value) !== String(hit.product_id)) {
+            setSelect(productSelect, hit.product_id);
+            purchasePrice.dataset.touched = '';
+            fillSuppliers();
+        }
+        if (hit.supplier_id && supplierSelect.querySelector(`option[value="${hit.supplier_id}"]`)) {
+            setSelect(supplierSelect, hit.supplier_id);
+            purchasePrice.dataset.touched = '';
+            applyPrice();
+        }
+        if (!hit.barcode) barcodeInput.value = '';
+        quantityInput.value = quantityInput.value || '1';
+        updateHint();
+        setStatus(`✓ ${productLabel(hit.product_id)} — escribe la cantidad entrante (o vuelve a escanear para sumar 1).`, 'ok');
+        quantityInput.focus();
+        quantityInput.select();
+    };
+
+    barcodeInput.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        handleScan(barcodeInput.value);
+    });
+
+    // Scanners type like a very fast keyboard ending in Enter: catch scans while another field has focus.
+    const scan = { buffer: '', last: 0, fast: true, field: null, fieldValue: '' };
+    document.addEventListener('keydown', (e) => {
+        if (e.target === barcodeInput || e.ctrlKey || e.metaKey || e.altKey) return;
+        const now = performance.now();
+        if (e.key.length === 1) {
+            if (now - scan.last > 80) {
+                scan.buffer = '';
+                scan.fast = true;
+                scan.field = e.target && 'value' in e.target ? e.target : null;
+                scan.fieldValue = scan.field ? scan.field.value : '';
+            } else if (scan.buffer && now - scan.last > 50) {
+                scan.fast = false;
+            }
+            scan.buffer += e.key;
+            scan.last = now;
+            return;
+        }
+        if (e.key !== 'Enter') return;
+        const code = scan.buffer;
+        const wasScan = code.length >= 4 && scan.fast && now - scan.last < 80;
+        scan.buffer = '';
+        if (!wasScan) return;
+        e.preventDefault();
+        if (scan.field) {
+            scan.field.value = scan.fieldValue;
+            scan.field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        handleScan(code);
+    }, true);
 })();
 </script>
 @endsection

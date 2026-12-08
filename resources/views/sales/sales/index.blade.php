@@ -10,6 +10,7 @@
     </div>
     <div class="actions">
         @can('pos.sell')<a class="btn btn-secondary" href="{{ route('store.pos') }}">Punto de venta</a>@endcan
+        @can('sales.create')<a class="btn btn-secondary" href="{{ route('sales.whatsapp.create') }}">Pegar WhatsApp</a>@endcan
         @can('sales.create')<a class="btn" href="{{ route('sales.sales.create') }}">Nueva venta en línea</a>@endcan
     </div>
 </div>
@@ -61,7 +62,7 @@
 
 <div class="card" style="margin-bottom:1rem">
     <form class="search" method="GET" action="{{ route('sales.sales.index') }}" style="flex-wrap:wrap" id="sales-filter-form">
-        <input type="text" name="q" value="{{ request('q') }}" placeholder="Número, cliente o vendedor">
+        <input type="text" name="q" value="{{ request('q') }}" placeholder="Número, cliente, teléfono o vendedor">
         <input type="date" name="from" value="{{ request('from') }}">
         <input type="date" name="to" value="{{ request('to') }}">
         <select name="seller_id">
@@ -82,6 +83,20 @@
             <option value="">Envío: todos</option>
             <option value="with" @selected(request('shipping') === 'with')>Con envío</option>
             <option value="without" @selected(request('shipping') === 'without')>Sin envío</option>
+        </select>
+        <select name="shipping_carrier_id">
+            <option value="">Todos los repartidores</option>
+            @foreach ($shippingCarriers as $carrier)
+                <option value="{{ $carrier->id }}" @selected((string) request('shipping_carrier_id') === (string) $carrier->id)>
+                    {{ $carrier->name }}{{ $carrier->is_active ? '' : ' (inactivo)' }}
+                </option>
+            @endforeach
+        </select>
+        <select name="tnt_delivery_type">
+            <option value="">Tipo de envío: todos</option>
+            @foreach (\App\Support\TntAgencies::TYPE_LABELS as $value => $label)
+                <option value="{{ $value }}" @selected(request('tnt_delivery_type') === $value)>{{ $label }}</option>
+            @endforeach
         </select>
         @if (request()->boolean('stuck_in_transit'))
             <input type="hidden" name="stuck_in_transit" value="1">
@@ -109,20 +124,27 @@
         >Exportar reporte CSV</button>
     </form>
     <p class="muted" style="margin:.5rem 0 0">
-        El reporte usa los mismos filtros: vendedor, cliente, productos comprados, costo (COGS) y ganancia.
+        El reporte usa los mismos filtros: vendedor, repartidor, tipo de envío, cliente, productos comprados, costo (COGS) y ganancia.
         Sin estado elegido se excluyen anuladas.
     </p>
 </div>
 
 <div class="card" style="margin-bottom:1rem">
     <form class="search" method="GET" action="{{ route('sales.sales.export-labels') }}">
-        <label for="export_date" class="muted">Exportar todo el día (etiquetas)</label>
+        <label for="export_date" class="muted">Exportar el día a T&amp;T (Express)</label>
         <input id="export_date" type="date" name="date" value="{{ request('date', now()->toDateString()) }}">
-        <button class="btn btn-secondary" type="submit">Descargar CSV del día</button>
+        <label class="muted" style="display:inline-flex;align-items:center;gap:.3rem">
+            <input type="checkbox" name="include_exported" value="1"> Incluir ya exportadas
+        </label>
+        <button class="btn btn-secondary" type="submit">Descargar Excel T&amp;T del día</button>
     </form>
     <p class="muted" style="margin:.5rem 0 0">
-        Marca ventas para exportar CSV o enviar a Sistrack (solo pendientes de envío).
-        <strong>Sincronizar estados</strong> toma automáticamente las ventas enviadas que aún no están en Entregada/Devolución.
+        Genera el Excel de importación masiva de T&amp;T con las ventas confirmadas con envío Express.
+        Súbelo en <a href="{{ config('tnt.panel_url') }}" target="_blank" rel="noopener">xpress.facilitoerp.com</a>.
+        Cada venta queda marcada como <strong>Exportada a T&amp;T</strong> para no duplicarla en el siguiente lote.
+        @if (config('sistrack.enabled'))
+            <strong>Sincronizar estados</strong> toma automáticamente las ventas enviadas que aún no están en Entregada/Devolución.
+        @endif
         El listado carga más filas al hacer scroll.
     </p>
 </div>
@@ -132,27 +154,33 @@
     <div class="card">
         <div class="topbar" style="margin-bottom:.75rem">
             <div>
-                <strong>Seleccionar para CSV / Sistrack</strong>
+                <strong>Seleccionar para T&amp;T</strong>
                 <p class="muted" style="margin:.25rem 0 0" id="export-selected-count">0 seleccionadas</p>
             </div>
             <div class="actions">
                 <button type="button" class="btn btn-secondary" id="select-exportable">Marcar pendientes</button>
                 <button type="button" class="btn btn-secondary" id="clear-export-selection">Limpiar</button>
-                <button class="btn btn-secondary" type="submit" id="export-selected-btn" disabled>Exportar CSV</button>
-                <button
-                    class="btn"
-                    type="button"
-                    id="sistrack-selected-btn"
-                    disabled
-                >Enviar a Sistrack</button>
-                <button
-                    class="btn btn-secondary"
-                    type="button"
-                    id="sistrack-sync-btn"
-                    data-pending-url="{{ route('sales.sales.sync-sistrack-status.pending') }}"
-                    data-pending-count="{{ (int) ($pendingSyncCount ?? 0) }}"
-                    @if (($pendingSyncCount ?? 0) === 0) disabled @endif
-                >Sincronizar estados{{ ($pendingSyncCount ?? 0) > 0 ? ' ('.$pendingSyncCount.')' : '' }}</button>
+                <label class="muted" style="display:inline-flex;align-items:center;gap:.3rem">
+                    <input type="checkbox" name="include_exported" value="1"> Incluir ya exportadas
+                </label>
+                <button class="btn" type="submit" id="export-selected-btn" disabled>Exportar Excel T&amp;T</button>
+                @if (config('sistrack.enabled'))
+                    @php $courierName = \App\Models\ShippingCarrier::query()->where('sistrack_enabled', true)->first()?->courierName() ?? 'Sistrack'; @endphp
+                    <button
+                        class="btn btn-secondary"
+                        type="button"
+                        id="sistrack-selected-btn"
+                        disabled
+                    >Enviar a {{ $courierName }}</button>
+                    <button
+                        class="btn btn-secondary"
+                        type="button"
+                        id="sistrack-sync-btn"
+                        data-pending-url="{{ route('sales.sales.sync-sistrack-status.pending') }}"
+                        data-pending-count="{{ (int) ($pendingSyncCount ?? 0) }}"
+                        @if (($pendingSyncCount ?? 0) === 0) disabled @endif
+                    >Sincronizar estados{{ ($pendingSyncCount ?? 0) > 0 ? ' ('.$pendingSyncCount.')' : '' }}</button>
+                @endif
                 @if (request()->boolean('stuck_in_transit'))
                     <button class="btn" type="submit" formaction="{{ route('sales.sales.mark-delivered') }}" id="mark-delivered-btn" disabled
                         onclick="return confirm('¿Marcar como entregadas las ventas seleccionadas?')">Marcar entregadas</button>
@@ -174,15 +202,13 @@
                     <th>Fecha</th>
                     <th>Cliente</th>
                     <th>Vendedor</th>
-                    <th>Subtotal s/IVA</th>
-                    <th>IVA</th>
                     <th>Envío</th>
                     <th>Total</th>
-                    <th>Margen s/IVA</th>
-                    <th>Margen c/IVA</th>
-                    <th>Margen real c/IVA</th>
+                    @can('inventory.costs')
+                        <th title="Total cobrado − costo de productos − costo del courier">Ganancia</th>
+                    @endcan
                     <th>Estado</th>
-                    <th>Sistrack</th>
+                    <th>{{ courier_name() }}</th>
                 </tr>
             </thead>
             <tbody id="sales-infinite-body"
@@ -622,7 +648,7 @@
     });
     document.getElementById('select-exportable')?.addEventListener('click', () => {
         boxes().forEach((el) => { el.checked = false; });
-        exportBoxes().forEach((el) => { el.checked = true; });
+        exportBoxes().filter((el) => !('tntExported' in el.dataset)).forEach((el) => { el.checked = true; });
         sync();
     });
     document.getElementById('clear-export-selection')?.addEventListener('click', () => {

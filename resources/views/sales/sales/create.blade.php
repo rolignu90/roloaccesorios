@@ -19,7 +19,7 @@
 <div class="topbar">
     <div>
         <h1>Nueva venta</h1>
-        <p class="muted">Número tentativo: <span id="next-sale-number">{{ $nextNumber }}</span> · IVA {{ number_format($vatRate * 100, 0) }}%</p>
+        <p class="muted">Número tentativo: <span id="next-sale-number">{{ $nextNumber }}</span> · Precios con IVA incluido ({{ number_format($vatRate * 100, 0) }}%)</p>
     </div>
     <a class="btn btn-secondary" href="{{ route('sales.sales.index') }}">Volver</a>
 </div>
@@ -91,6 +91,7 @@
                 'phoneAlertId' => 'return-risk-alert-new',
                 'phoneDuplicateAlertId' => 'open-sale-alert-new',
                 'phonePrefillHintId' => 'phone-prefill-hint',
+                'phoneRequired' => true,
             ])
         </div>
 
@@ -213,7 +214,7 @@
                             <input type="number" min="1" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" data-qty required @readonly(!empty($item['combo_id']))>
                         </div>
                         <div class="field">
-                            <label>Precio c/IVA (USD)</label>
+                            <label>Precio (USD)</label>
                             <input type="number" min="0" step="0.01" name="items[{{ $index }}][unit_price_with_vat]" value="{{ $item['unit_price_with_vat'] ?? '' }}" data-price-input required @readonly(!empty($item['combo_id']))>
                             <p class="muted" style="margin:.25rem 0 0;font-size:.78rem" data-price-hint>{{ !empty($item['combo_id']) ? 'Precio de combo' : '' }}</p>
                         </div>
@@ -222,7 +223,7 @@
                             <input type="number" min="0" max="100" step="0.01" name="items[{{ $index }}][discount_percent]" value="{{ $item['discount_percent'] ?? 0 }}" data-disc-pct @readonly(!empty($item['combo_id']))>
                         </div>
                         <div class="field">
-                            <label>Desc. monto c/IVA</label>
+                            <label>Desc. monto</label>
                             <input type="number" min="0" step="0.01" name="items[{{ $index }}][discount_amount]" value="{{ $item['discount_amount'] ?? 0 }}" data-disc-amt @readonly(!empty($item['combo_id']))>
                         </div>
                         <div class="field" style="display:flex;align-items:flex-end;gap:.75rem;padding-bottom:.4rem">
@@ -294,12 +295,33 @@
                     </p>
                 @endif
             </div>
+            <div class="field" id="tnt-delivery-type-field">
+                <label for="tnt_delivery_type">Tipo de envío T&amp;T</label>
+                @php $createType = old('tnt_delivery_type', \App\Support\TntAgencies::TYPE_DOOR); @endphp
+                <select id="tnt_delivery_type" name="tnt_delivery_type" data-tnt-delivery-type>
+                    @foreach ($tntDeliveryTypes ?? [] as $type => $label)
+                        <option value="{{ $type }}" @selected($createType === $type)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="field" data-tnt-agency-fields style="{{ $createType === \App\Support\TntAgencies::TYPE_AGENCY ? '' : 'display:none' }}">
+                <label for="tnt_destination_agency_id">Agencia de destino</label>
+                <input type="hidden" name="tnt_origin_agency_id" value="{{ old('tnt_origin_agency_id', $tntDefaultOriginAgencyId ?? 606) }}">
+                <select id="tnt_destination_agency_id" name="tnt_destination_agency_id">
+                    <option value="">— Selecciona agencia —</option>
+                    @foreach ($tntAgencies ?? [] as $agency)
+                        <option value="{{ $agency['id'] }}" @selected((string) old('tnt_destination_agency_id') === (string) $agency['id'])>
+                            {{ $agency['name'] }} ({{ $agency['municipality'] }})
+                        </option>
+                    @endforeach
+                </select>
+            </div>
             <div class="field">
                 <label for="discount_percent">Descuento global %</label>
                 <input id="discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', 0) }}">
             </div>
             <div class="field">
-                <label for="discount_amount">Descuento global monto c/IVA (USD)</label>
+                <label for="discount_amount">Descuento global monto (USD)</label>
                 <input id="discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', 0) }}">
             </div>
         </div>
@@ -313,9 +335,9 @@
         </div>
 
         <div class="meta" id="totals-preview">
-            <div class="card">Subtotal s/IVA<strong data-subtotal>$0.00 USD</strong></div>
-            <div class="card">Base gravada<strong data-base>$0.00 USD</strong></div>
-            <div class="card">IVA {{ number_format($vatRate * 100, 0) }}%<strong data-vat>$0.00 USD</strong></div>
+            <div class="card">Productos<strong data-products>$0.00 USD</strong>
+                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Incluye IVA <span data-vat>$0.00 USD</span></div>
+            </div>
             <div class="card">Envío<strong data-shipping>$0.00 USD</strong></div>
             <div class="card">Total<strong data-total>$0.00 USD</strong></div>
         </div>
@@ -347,7 +369,7 @@
             <input type="number" min="1" name="items[__INDEX__][quantity]" value="1" data-qty required>
         </div>
         <div class="field">
-            <label>Precio c/IVA (USD)</label>
+            <label>Precio (USD)</label>
             <input type="number" min="0" step="0.01" name="items[__INDEX__][unit_price_with_vat]" value="" data-price-input required>
             <p class="muted" style="margin:.25rem 0 0;font-size:.78rem" data-price-hint></p>
         </div>
@@ -356,7 +378,7 @@
             <input type="number" min="0" max="100" step="0.01" name="items[__INDEX__][discount_percent]" value="0" data-disc-pct>
         </div>
         <div class="field">
-            <label>Desc. monto c/IVA</label>
+            <label>Desc. monto</label>
             <input type="number" min="0" step="0.01" name="items[__INDEX__][discount_amount]" value="0" data-disc-amt>
         </div>
         <div class="field" style="display:flex;align-items:flex-end;gap:.75rem;padding-bottom:.4rem">
@@ -404,12 +426,34 @@
     const newPanel = document.getElementById('new-customer-panel');
     const customerSelect = document.getElementById('customer_id');
     const newCustomerPhone = document.getElementById('new_customerphone');
+    const newCustomerPhoneSecondary = document.getElementById('new_customerphone_secondary');
 
     const normalizePhone = (value) => {
         const digits = String(value || '').replace(/\D+/g, '');
         if (!digits) return '';
         return digits.length >= 8 ? digits.slice(-8) : digits;
     };
+
+    const splitPhones = (value) => {
+        const matches = String(value || '').match(/\d{8,}/g) || [];
+        const tokens = [];
+        matches.forEach((raw) => {
+            let digits = raw;
+            if (digits.length === 11 && digits.startsWith('503')) {
+                digits = digits.slice(3);
+            }
+            const token = digits.length >= 8 ? digits.slice(-8) : digits;
+            if (token.length >= 8 && !tokens.includes(token)) {
+                tokens.push(token);
+            }
+        });
+        return tokens;
+    };
+
+    const newCustomerPhones = () => [
+        normalizePhone(newCustomerPhone?.value),
+        normalizePhone(newCustomerPhoneSecondary?.value),
+    ].filter((phone) => phone.length >= 8);
 
     const setFieldValue = (id, value) => {
         const el = document.getElementById(id);
@@ -484,6 +528,11 @@
             }
         } else {
             setFieldValue('new_customerpostal_code', match.postal_code || '');
+        }
+
+        const extra = splitPhones(match.phone).filter((item) => item !== phone);
+        if (extra[0] && newCustomerPhoneSecondary && !normalizePhone(newCustomerPhoneSecondary.value)) {
+            newCustomerPhoneSecondary.value = extra[0];
         }
 
         if (phonePrefillHint) {
@@ -580,12 +629,9 @@
             return;
         }
 
-        const phone = normalizePhone(newCustomerPhone?.value);
-        if (!phone || phone.length < 8) {
-            showOpenSaleAlert('', 'new');
-            return;
-        }
-        const byPhone = openSalesByPhone[phone];
+        const byPhone = newCustomerPhones()
+            .map((phone) => openSalesByPhone[phone])
+            .find((bucket) => bucket && bucket.count);
         showOpenSaleAlert(byPhone ? openSaleMessage(byPhone, true) : '', 'new');
     };
 
@@ -630,8 +676,9 @@
             return;
         }
 
-        const phone = normalizePhone(newCustomerPhone?.value);
-        const byPhone = phone ? returnRiskByPhone[phone] : null;
+        const byPhone = newCustomerPhones()
+            .map((phone) => returnRiskByPhone[phone])
+            .find((bucket) => bucket && bucket.count);
         if (byPhone) {
             const names = (byPhone.names || []).slice(0, 2).join(', ');
             showReturnRisk(`⚠ Este teléfono ya tuvo ${byPhone.count} devolución(es)${names ? ' (' + names + ')' : ''}. Última: ${byPhone.last_number || '—'} (${byPhone.last_at || '—'}). Revisa riesgo antes de COD.`, 'new');
@@ -732,6 +779,7 @@
         if (newPanel) newPanel.style.display = isNew ? '' : 'none';
         setDisabled(existingPanel, isNew);
         setDisabled(newPanel, !isNew);
+        newPanel?.querySelectorAll('[data-required-when-visible]').forEach((el) => { el.required = isNew; });
         if (customerSelect) {
             customerSelect.required = !isNew;
             if (isNew) {
@@ -788,6 +836,8 @@
         prefillNewCustomerFromPhone();
     });
     newCustomerPhone?.addEventListener('blur', prefillNewCustomerFromPhone);
+    newCustomerPhoneSecondary?.addEventListener('input', checkPhoneAlerts);
+    newCustomerPhoneSecondary?.addEventListener('change', checkPhoneAlerts);
     const nextSaleNumberEl = document.getElementById('next-sale-number');
     const sellerSelect = document.getElementById('seller_id');
     const syncNextSaleNumber = () => {
@@ -861,8 +911,7 @@
         const vat = netWithVat - base;
         const shipping = hasShippingEnabled() ? Number(shippingInput?.value || 0) : 0;
         const total = netWithVat + shipping;
-        document.querySelector('[data-subtotal]').textContent = money(subtotal);
-        document.querySelector('[data-base]').textContent = money(base);
+        document.querySelector('[data-products]').textContent = money(netWithVat);
         document.querySelector('[data-vat]').textContent = money(vat);
         document.querySelector('[data-shipping]').textContent = money(shipping);
         document.querySelector('[data-total]').textContent = money(total);
@@ -922,7 +971,7 @@
         const totalCost = shipCost + commission;
         carrierCostPreview.textContent = 'Tu costo estimado: envío '
             + money(shipCost) + ' + COD ' + money(commission) + ' = ' + money(totalCost)
-            + ' (sobre total c/IVA ' + money(totalWithVat) + ')';
+            + ' (sobre total ' + money(totalWithVat) + ')';
     };
 
     const reindex = () => {
@@ -1359,6 +1408,16 @@
             }
         });
     });
+})();
+</script>
+<script>
+(() => {
+    const type = document.querySelector('[data-tnt-delivery-type]');
+    const fields = document.querySelector('[data-tnt-agency-fields]');
+    if (!type || !fields) return;
+    const sync = () => { fields.style.display = type.value === 'AGENCY_TO_AGENCY' ? '' : 'none'; };
+    type.addEventListener('change', sync);
+    sync();
 })();
 </script>
 @endsection

@@ -93,6 +93,9 @@ class Sale extends Model
         'shipping_amount',
         'has_shipping',
         'shipping_carrier_id',
+        'tnt_delivery_type',
+        'tnt_origin_agency_id',
+        'tnt_destination_agency_id',
         'carrier_shipping_cost',
         'carrier_commission_amount',
         'total',
@@ -110,12 +113,17 @@ class Sale extends Model
         'external_order_id',
         'sistrack_status',
         'sistrack_external_id',
+        'courier_provider',
+        'courier_tracking_code',
+        'courier_tracking_url',
         'sistrack_order_id',
         'sistrack_recipient_id',
         'sistrack_last_attempt_at',
         'sistrack_last_error',
         'sistrack_shipping_status',
         'sistrack_status_synced_at',
+        'tnt_exported_at',
+        'tnt_export_batch',
         'voided_at',
     ];
 
@@ -127,6 +135,7 @@ class Sale extends Model
             'status_changed_at' => 'datetime',
             'sistrack_last_attempt_at' => 'datetime',
             'sistrack_status_synced_at' => 'datetime',
+            'tnt_exported_at' => 'datetime',
             'subtotal_without_vat' => 'decimal:2',
             'discount_percent' => 'decimal:2',
             'discount_amount' => 'decimal:2',
@@ -135,6 +144,8 @@ class Sale extends Model
             'vat_amount' => 'decimal:2',
             'shipping_amount' => 'decimal:2',
             'has_shipping' => 'boolean',
+            'tnt_origin_agency_id' => 'integer',
+            'tnt_destination_agency_id' => 'integer',
             'carrier_shipping_cost' => 'decimal:2',
             'carrier_commission_amount' => 'decimal:2',
             'total' => 'decimal:2',
@@ -179,6 +190,39 @@ class Sale extends Model
             if ($user?->seller_id) {
                 $inner->orWhere('seller_id', $user->seller_id);
             }
+        });
+    }
+
+    /**
+     * Buscador de ventas: número, cliente (nombre, código o teléfono) o vendedor.
+     * El teléfono se compara solo por dígitos (ignora guiones, espacios y +503).
+     */
+    public function scopeSearch(Builder $query, ?string $term): Builder
+    {
+        $term = trim((string) $term);
+        if ($term === '') {
+            return $query;
+        }
+
+        $digits = preg_replace('/\D+/', '', $term) ?? '';
+        if (strlen($digits) === 11 && str_starts_with($digits, '503')) {
+            $digits = substr($digits, 3);
+        }
+
+        return $query->where(function (Builder $inner) use ($term, $digits) {
+            $inner->where('number', 'like', "%{$term}%")
+                ->orWhere('courier_tracking_code', 'like', "%{$term}%")
+                ->orWhereHas('customer', function (Builder $c) use ($term, $digits) {
+                    $c->where('name', 'like', "%{$term}%")
+                        ->orWhere('code', 'like', "%{$term}%");
+                    if (strlen($digits) >= 4) {
+                        $c->orWhereRaw(
+                            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(phone, ''), '-', ''), ' ', ''), '+', ''), '/', ''), '(', ''), ')', '') LIKE ?",
+                            ["%{$digits}%"]
+                        );
+                    }
+                })
+                ->orWhereHas('seller', fn (Builder $s) => $s->where('name', 'like', "%{$term}%"));
         });
     }
 
@@ -270,7 +314,10 @@ class Sale extends Model
             ->whereNotIn('status', [
                 self::STATUS_DELIVERED,
                 self::STATUS_RETURNED,
-            ]);
+            ])
+            ->when(! config('sistrack.nova_enabled', true), fn (Builder $q) => $q->where(
+                fn (Builder $w) => $w->whereNull('courier_provider')->orWhere('courier_provider', '!=', 'sistrack')
+            ));
     }
 
     public function isVoided(): bool
@@ -399,6 +446,31 @@ class Sale extends Model
         return $this->sistrack_status === self::SISTRACK_SENT;
     }
 
+    /** Número que se le da al cliente para rastrear: tracking de T&T o guía del Sistrack anterior. */
+    public function customerTrackingCode(): ?string
+    {
+        if ($this->courier_provider === 'tnt') {
+            return $this->courier_tracking_code;
+        }
+
+        return $this->isSistrackSent() ? $this->sistrack_external_id : null;
+    }
+
+    public function isTntExported(): bool
+    {
+        return $this->tnt_exported_at !== null;
+    }
+
+    public function tntDeliveryType(): string
+    {
+        return \App\Support\TntAgencies::normalizeType($this->tnt_delivery_type);
+    }
+
+    public function isAgencyToAgency(): bool
+    {
+        return $this->tntDeliveryType() === \App\Support\TntAgencies::TYPE_AGENCY;
+    }
+
     public function canSendToSistrack(): bool
     {
         return $this->isConfirmed()
@@ -432,11 +504,11 @@ class Sale extends Model
     }
 
     /**
-     * Transferencias ya se cobraron; Sistrack no debe pedir contra entrega.
+     * Transferencias y tarjeta ya se cobraron; el envío no debe pedir contra entrega.
      */
     public function isPaidBeforeShipping(): bool
     {
-        return $this->payment_method === 'transfer';
+        return in_array($this->payment_method, ['transfer', 'card'], true);
     }
 
     /**
@@ -457,16 +529,24 @@ class Sale extends Model
             return '—';
         }
 
+        if ($this->isTntExported() && ! $this->isSistrackSent()) {
+            return 'Exportada a T&T '.$this->tnt_exported_at->format('d/m');
+        }
+
         $this->loadMissing('shippingCarrier');
         if (! $this->shippingCarrier?->sistrack_enabled && ! $this->isSistrackSent()) {
             return 'Sin Sistrack';
         }
 
+        $name = $this->isSistrackSent()
+            ? ($this->courier_provider === 'tnt' ? 'T&T' : 'Sistrack')
+            : ($this->shippingCarrier?->courierName() ?? 'Sistrack');
+
         return match ($this->sistrack_status) {
-            self::SISTRACK_SENT => 'Enviado a Sistrack',
-            self::SISTRACK_FAILED => 'Falló envío Sistrack',
-            self::SISTRACK_PENDING => 'Pendiente Sistrack',
-            default => 'Sin enviar a Sistrack',
+            self::SISTRACK_SENT => 'Enviado a '.$name,
+            self::SISTRACK_FAILED => 'Falló envío '.$name,
+            self::SISTRACK_PENDING => 'Pendiente '.$name,
+            default => 'Sin enviar a '.$name,
         };
     }
 

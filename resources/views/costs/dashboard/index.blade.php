@@ -18,6 +18,7 @@
         <a class="btn btn-secondary" href="{{ route('costs.margins') }}">Márgenes detallados</a>
         <a class="btn btn-secondary" href="{{ route('costs.periods') }}">Por período</a>
         <a class="btn btn-secondary" href="{{ route('costs.sellers') }}">Por vendedor</a>
+        <a class="btn btn-secondary" href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Por entrega</a>
         <a class="btn" href="{{ route('costs.expenses.create') }}">Nuevo gasto</a>
     </div>
 </div>
@@ -96,6 +97,50 @@
 
 <div class="meta" style="margin-bottom:1.25rem">
     <div class="card">Adeudado a proveedores<strong>{{ money($summary['supplier_payables_balance'] ?? 0) }}</strong><span class="muted"><a href="{{ route('inventory.payables.index') }}">Ver CxP</a> · saldo total, no del período</span></div>
+</div>
+
+{{-- 2b. Por método de entrega --}}
+<h2 style="margin:0 0 .5rem;font-size:.95rem;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)">2b · Por método de entrega</h2>
+<p class="muted" style="margin:0 0 .75rem">
+    Ventas confirmadas del período según cómo se entregaron: tienda, Express o mensajero (no es por vendedor).
+    <a href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Ver detalle</a>
+</p>
+<div class="card" style="margin-bottom:1.25rem;overflow-x:auto">
+    <table>
+        <thead>
+            <tr>
+                <th>Entrega</th>
+                <th style="text-align:right">#</th>
+                <th style="text-align:right">Productos c/IVA</th>
+                <th style="text-align:right">COGS</th>
+                <th style="text-align:right">Margen real c/IVA</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($byOrigin as $row)
+                <tr>
+                    <td>
+                        <a href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'origin' => $row->origin_key]) }}">
+                            <strong>{{ $row->origin_label }}</strong>
+                        </a>
+                    </td>
+                    <td style="text-align:right">{{ $row->sales_count }}</td>
+                    <td style="text-align:right">{{ money($row->sales_total_with_vat) }}</td>
+                    <td style="text-align:right">{{ money($row->cogs_total) }}</td>
+                    <td style="text-align:right"><strong>{{ money($row->real_margin_with_vat) }}</strong></td>
+                </tr>
+            @endforeach
+        </tbody>
+        <tfoot>
+            <tr>
+                <td><strong>Total</strong></td>
+                <td style="text-align:right"><strong>{{ (int) $byOrigin->sum('sales_count') }}</strong></td>
+                <td style="text-align:right"><strong>{{ money($byOrigin->sum('sales_total_with_vat')) }}</strong></td>
+                <td style="text-align:right"><strong>{{ money($byOrigin->sum('cogs_total')) }}</strong></td>
+                <td style="text-align:right"><strong>{{ money($byOrigin->sum('real_margin_with_vat')) }}</strong></td>
+            </tr>
+        </tfoot>
+    </table>
 </div>
 
 {{-- 3. Detalle --}}

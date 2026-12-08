@@ -44,6 +44,7 @@
         <a class="btn btn-secondary" href="{{ route('accounting.dashboard') }}">Resumen</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard') }}">Resultado</a>
         <a class="btn btn-secondary" href="{{ route('costs.sellers') }}">Por vendedor</a>
+        <a class="btn btn-secondary" href="{{ route('costs.channels') }}">Por entrega</a>
     </div>
 </div>
 

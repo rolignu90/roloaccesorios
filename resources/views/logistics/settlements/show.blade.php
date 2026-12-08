@@ -29,7 +29,7 @@
     <div class="card">Entregados<strong>{{ $settlement->shipments_count }}</strong></div>
     <div class="card">Devoluciones<strong>{{ $settlement->returns_count }}</strong></div>
     <div class="card">COD<strong>{{ money($settlement->collect_total) }}</strong></div>
-    <div class="card">Sistrack<strong>{{ money($settlement->carrier_commission_total) }}</strong></div>
+    <div class="card">Comisión {{ courier_name() }}<strong>{{ money($settlement->carrier_commission_total) }}</strong></div>
     <div class="card">Flete<strong>{{ money($settlement->carrier_shipping_total) }}</strong></div>
     <div class="card">Tu comisión<strong>{{ money($settlement->service_commission_total) }}</strong></div>
     @if ((float) $settlement->amount_due < 0)
@@ -65,7 +65,7 @@
                 <th>Envío</th>
                 <th>Destinatario</th>
                 <th>COD</th>
-                <th>Sistrack</th>
+                <th>{{ courier_name() }}</th>
                 <th>Flete</th>
                 <th>Comisión</th>
                 <th>A pagar</th>

@@ -71,6 +71,9 @@ class LogisticsShipment extends Model
         'notes',
         'sistrack_status',
         'sistrack_external_id',
+        'courier_provider',
+        'courier_tracking_code',
+        'courier_tracking_url',
         'sistrack_order_id',
         'sistrack_recipient_id',
         'sistrack_last_attempt_at',
@@ -290,6 +293,41 @@ class LogisticsShipment extends Model
             && ! $this->isVoided();
     }
 
+    /** Sistema donde quedó creada la guía (T&T o el Sistrack anterior). */
+    public function sentCourierName(): string
+    {
+        if ($this->courier_provider === 'tnt') {
+            return 'T&T';
+        }
+        if ($this->courier_provider === 'sistrack') {
+            return 'Sistrack';
+        }
+
+        return courier_name($this->shippingCarrier);
+    }
+
+    /** Número que se le da al cliente para rastrear: tracking de T&T o guía del Sistrack anterior. */
+    public function customerTrackingCode(): ?string
+    {
+        if ($this->courier_provider === 'tnt') {
+            return $this->courier_tracking_code;
+        }
+
+        return $this->isSistrackSent() ? $this->sistrack_external_id : null;
+    }
+
+    /** La etiqueta se puede generar en el sistema actual del courier. */
+    public function hasCourierLabel(): bool
+    {
+        if (! $this->hasSistrackLabel()) {
+            return false;
+        }
+
+        $this->loadMissing('shippingCarrier');
+
+        return ! ($this->shippingCarrier?->usesTnt() && $this->courier_provider === 'sistrack');
+    }
+
     public function scopePendingSistrackStatusSync(Builder $query): Builder
     {
         return $query
@@ -299,7 +337,10 @@ class LogisticsShipment extends Model
             ->whereNotIn('status', [
                 self::STATUS_DELIVERED,
                 self::STATUS_RETURNED,
-            ]);
+            ])
+            ->when(! config('sistrack.nova_enabled', true), fn (Builder $q) => $q->where(
+                fn (Builder $w) => $w->whereNull('courier_provider')->orWhere('courier_provider', '!=', 'sistrack')
+            ));
     }
 
     public function inTransitSince(): ?CarbonInterface

@@ -45,6 +45,8 @@ class SellerSettlement extends Model
         'returns_cost_total',
         'salary_amount',
         'commission_percent',
+        'commission_type',
+        'commission_value',
         'commission_base',
         'commission_amount',
         'amount_due',
@@ -54,6 +56,7 @@ class SellerSettlement extends Model
         'paid_at',
         'payment_method',
         'notes',
+        'expense_id',
     ];
 
     protected function casts(): array
@@ -70,6 +73,7 @@ class SellerSettlement extends Model
             'returns_cost_total' => 'decimal:2',
             'salary_amount' => 'decimal:2',
             'commission_percent' => 'decimal:2',
+            'commission_value' => 'decimal:2',
             'commission_base' => 'decimal:2',
             'commission_amount' => 'decimal:2',
             'amount_due' => 'decimal:2',
@@ -96,6 +100,21 @@ class SellerSettlement extends Model
     public function consignmentPayments(): HasMany
     {
         return $this->hasMany(ConsignmentPayment::class);
+    }
+
+    public function expense(): BelongsTo
+    {
+        return $this->belongsTo(Expense::class);
+    }
+
+    public function hasCommission(): bool
+    {
+        return $this->commission_type !== null && (float) $this->commission_amount > 0;
+    }
+
+    public function commissionLabel(): string
+    {
+        return Seller::commissionLabel($this->commission_type, $this->commission_value);
     }
 
     public function isVoided(): bool

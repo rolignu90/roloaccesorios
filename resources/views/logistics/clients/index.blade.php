@@ -6,7 +6,7 @@
 <div class="topbar">
     <div>
         <h1>Clientes logísticos</h1>
-        <p class="muted">Empresas que usan tu cuenta Sistrack · comisión por envío</p>
+        <p class="muted">Empresas que usan tu cuenta {{ courier_name() }} · comisión por envío</p>
     </div>
     <div class="actions">
         @can('logistics.settlements')

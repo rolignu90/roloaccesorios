@@ -86,7 +86,8 @@
     <strong>Liquidación</strong>
     <p class="muted" style="margin:.35rem 0 1rem">
         Externos: se liquida margen real c/IVA menos costo de devoluciones.
-        Internos: salario del período + comisión % sobre ventas.
+        Internos: salario del período.
+        Si tiene comisión, se suma a la liquidación.
     </p>
     <div class="field">
         <label>Tipo *</label>
@@ -107,10 +108,38 @@
             <input id="salary_amount" type="number" min="0" step="0.01" name="salary_amount" value="{{ old('salary_amount', $seller?->salary_amount) }}">
             <p class="muted" style="margin:.35rem 0 0">Se usa como default al liquidar (puedes cambiarlo en cada liquidación).</p>
         </div>
-        <div class="field">
-            <label for="commission_percent">Comisión % sobre ventas</label>
-            <input id="commission_percent" type="number" min="0" max="100" step="0.01" name="commission_percent" value="{{ old('commission_percent', $seller?->commission_percent) }}">
-            <p class="muted" style="margin:.35rem 0 0">% del total de ventas c/IVA del período.</p>
+    </div>
+</div>
+
+@php
+    $commissionEnabled = (bool) old('commission_enabled', $seller?->commission_enabled ?? false);
+    $commissionType = old('commission_type', $seller?->commission_type ?? \App\Models\Seller::COMMISSION_PERCENT);
+@endphp
+<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
+    <input type="hidden" name="commission_enabled" value="0">
+    <label style="display:flex;align-items:center;gap:.5rem;font-weight:600">
+        <input type="checkbox" name="commission_enabled" value="1" id="commission_enabled" @checked($commissionEnabled)>
+        Tiene comisión por venta
+    </label>
+    <p class="muted" style="margin:.35rem 0 0">Se calcula sobre las ventas entregadas del período al hacer la liquidación (semanal, mensual o personalizada).</p>
+
+    <div id="commission-fields" style="margin-top:1rem;{{ $commissionEnabled ? '' : 'display:none' }}">
+        <div class="grid-2">
+            <div class="field">
+                <label for="commission_type">Cómo se calcula</label>
+                <select id="commission_type" name="commission_type">
+                    @foreach (\App\Models\Seller::COMMISSION_TYPES as $value => $label)
+                        <option value="{{ $value }}" @selected($commissionType === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="field">
+                <label for="commission_value" id="commission_value_label">{{ $commissionType === \App\Models\Seller::COMMISSION_PER_SALE ? 'Monto por venta (USD)' : 'Porcentaje (%)' }}</label>
+                <input id="commission_value" type="number" min="0" step="0.01" name="commission_value" value="{{ old('commission_value', $seller?->commission_value) }}">
+                <p class="muted" style="margin:.35rem 0 0" id="commission_value_help">
+                    {{ $commissionType === \App\Models\Seller::COMMISSION_PER_SALE ? 'Ej. 0.50 = $0.50 por cada venta entregada.' : 'Ej. 5 = 5% del total c/IVA de cada venta entregada.' }}
+                </p>
+            </div>
         </div>
     </div>
 </div>
@@ -132,5 +161,20 @@
     };
     document.querySelectorAll('[data-seller-type]').forEach((el) => el.addEventListener('change', sync));
     sync();
+
+    const enabled = document.getElementById('commission_enabled');
+    const type = document.getElementById('commission_type');
+    const syncCommission = () => {
+        document.getElementById('commission-fields').style.display = enabled.checked ? '' : 'none';
+        const perSale = type.value === 'per_sale';
+        document.getElementById('commission_value_label').textContent = perSale ? 'Monto por venta (USD)' : 'Porcentaje (%)';
+        document.getElementById('commission_value_help').textContent = perSale
+            ? 'Ej. 0.50 = $0.50 por cada venta entregada.'
+            : 'Ej. 5 = 5% del total c/IVA de cada venta entregada.';
+        document.getElementById('commission_value').max = perSale ? '' : '100';
+    };
+    enabled.addEventListener('change', syncCommission);
+    type.addEventListener('change', syncCommission);
+    syncCommission();
 })();
 </script>

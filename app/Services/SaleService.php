@@ -141,6 +141,9 @@ class SaleService
                 'shipping_amount' => $shippingAmount,
                 'has_shipping' => $hasShipping,
                 'shipping_carrier_id' => $carrierId,
+                'tnt_delivery_type' => $hasShipping ? ($data['tnt_delivery_type'] ?? null) : null,
+                'tnt_origin_agency_id' => $hasShipping ? ($data['tnt_origin_agency_id'] ?? null) : null,
+                'tnt_destination_agency_id' => $hasShipping ? ($data['tnt_destination_agency_id'] ?? null) : null,
                 'carrier_shipping_cost' => $carrierShippingCost,
                 'carrier_commission_amount' => $carrierCommission,
                 'total' => $total,
@@ -571,8 +574,18 @@ class SaleService
 
             if (array_key_exists('notes', $data)) {
                 $sale->notes = $data['notes'];
-                $sale->save();
             }
+            if (array_key_exists('tnt_delivery_type', $data) || array_key_exists('tnt_destination_agency_id', $data)) {
+                $type = \App\Support\TntAgencies::normalizeType($data['tnt_delivery_type'] ?? $sale->tnt_delivery_type);
+                $sale->tnt_delivery_type = $type === \App\Support\TntAgencies::TYPE_DOOR ? null : $type;
+                $sale->tnt_origin_agency_id = $type === \App\Support\TntAgencies::TYPE_AGENCY
+                    ? (int) ($data['tnt_origin_agency_id'] ?? $sale->tnt_origin_agency_id ?? config('tnt.default_origin_agency_id'))
+                    : null;
+                $sale->tnt_destination_agency_id = $type === \App\Support\TntAgencies::TYPE_AGENCY
+                    ? (! empty($data['tnt_destination_agency_id']) ? (int) $data['tnt_destination_agency_id'] : null)
+                    : null;
+            }
+            $sale->save();
 
             return $this->recalculateTotals($sale, [
                 'shipping_amount' => $data['shipping_amount'] ?? $sale->shipping_amount,

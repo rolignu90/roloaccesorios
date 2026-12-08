@@ -27,7 +27,8 @@ class ProductController extends Controller
                 $term = $request->string('q')->toString();
                 $query->where(function ($inner) use ($term) {
                     $inner->where('code', 'like', "%{$term}%")
-                        ->orWhere('name', 'like', "%{$term}%");
+                        ->orWhere('name', 'like', "%{$term}%")
+                        ->orWhereHas('barcodes', fn ($b) => $b->where('code', 'like', "%{$term}%"));
                 });
             })
             ->orderBy('name')
@@ -85,11 +86,7 @@ class ProductController extends Controller
         $data['wholesale_price_without_vat'] = ($wholesale === null || $wholesale === '')
             ? null
             : price_without_vat($wholesale);
-        if (! ($data['promo_active'] ?? false)) {
-            $data['promo_active'] = false;
-            $data['promo_type'] = null;
-            $data['promo_value'] = null;
-        }
+        $data = Product::legacyPromoFromChannels($data);
 
         DB::transaction(function () use ($request, $data) {
             $product = Product::query()->create($data);
@@ -105,6 +102,7 @@ class ProductController extends Controller
     {
         $product->load([
             'productSuppliers.supplier',
+            'barcodes.supplier:id,name',
             'inventoryLots' => fn ($q) => $q->with('supplier')->orderByDesc('received_at')->orderByDesc('id'),
         ]);
 
@@ -137,11 +135,7 @@ class ProductController extends Controller
         $data['wholesale_price_without_vat'] = ($wholesale === null || $wholesale === '')
             ? null
             : price_without_vat($wholesale);
-        if (! ($data['promo_active'] ?? false)) {
-            $data['promo_active'] = false;
-            $data['promo_type'] = null;
-            $data['promo_value'] = null;
-        }
+        $data = Product::legacyPromoFromChannels($data);
 
         DB::transaction(function () use ($request, $product, $data) {
             $product->update($data);
@@ -208,15 +202,26 @@ class ProductController extends Controller
             foreach ($rows as $row) {
                 $product = Product::query()->lockForUpdate()->findOrFail($row['id']);
 
-                $product->update([
+                $promoOn = (bool) ($row['promo_active'] ?? false);
+                $promoType = $promoOn ? ($row['promo_type'] ?? Product::PROMO_AMOUNT) : null;
+                $promoValue = $promoOn ? $row['promo_value'] : null;
+
+                $product->update(array_merge([
                     'sale_price_without_vat' => price_without_vat($row['sale_price_with_vat']),
                     'wholesale_price_without_vat' => $row['wholesale_price_with_vat'] === null
                         ? null
                         : price_without_vat($row['wholesale_price_with_vat']),
-                    'promo_active' => (bool) ($row['promo_active'] ?? false),
-                    'promo_type' => ($row['promo_active'] ?? false) ? ($row['promo_type'] ?? Product::PROMO_AMOUNT) : null,
-                    'promo_value' => ($row['promo_active'] ?? false) ? $row['promo_value'] : null,
-                ]);
+                ], Product::legacyPromoFromChannels([
+                    'promo_store' => $promoOn,
+                    'promo_store_type' => $promoType,
+                    'promo_store_value' => $promoValue,
+                    'promo_shipping' => $promoOn,
+                    'promo_shipping_type' => $promoType,
+                    'promo_shipping_value' => $promoValue,
+                    'promo_web' => $promoOn,
+                    'promo_web_type' => $promoType,
+                    'promo_web_value' => $promoValue,
+                ])));
                 $updated++;
             }
         });

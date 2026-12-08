@@ -6,7 +6,7 @@
 <div class="topbar">
     <div>
         <h1>Liquidaciones a empresas</h1>
-        <p class="muted">Pagas el neto: COD − Sistrack − flete − tu comisión</p>
+        <p class="muted">Pagas el neto: COD − {{ courier_name() }} − flete − tu comisión</p>
     </div>
     <a class="btn" href="{{ route('logistics.settlements.create') }}">Nueva liquidación</a>
 </div>

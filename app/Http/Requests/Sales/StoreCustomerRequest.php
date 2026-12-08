@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Sales;
 
 use App\Support\ElSalvadorGeo;
+use App\Support\PhoneNumbers;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -22,6 +23,7 @@ class StoreCustomerRequest extends FormRequest
             'document_number' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'phone_secondary' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string'],
             'municipality' => ['nullable', 'string', 'max:100'],
             'department' => ['nullable', 'string', 'max:100', Rule::in(ElSalvadorGeo::departmentNames())],
@@ -40,6 +42,11 @@ class StoreCustomerRequest extends FormRequest
 
             if (filled($department) && filled($municipality) && ! ElSalvadorGeo::isValidPair($department, $municipality)) {
                 $validator->errors()->add('municipality', 'El municipio no pertenece al departamento seleccionado.');
+            }
+
+            $secondary = (string) $this->input('phone_secondary');
+            if (filled($secondary) && PhoneNumbers::primary($secondary) === null) {
+                $validator->errors()->add('phone_secondary', 'El otro teléfono debe tener al menos 8 dígitos.');
             }
         });
     }

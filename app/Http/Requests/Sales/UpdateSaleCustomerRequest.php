@@ -18,7 +18,7 @@ class UpdateSaleCustomerRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:50'],
+            'phone' => ['required', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'department' => ['nullable', 'string', 'max:100', Rule::in(ElSalvadorGeo::departmentNames())],
@@ -31,6 +31,10 @@ class UpdateSaleCustomerRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
+            if (filled($this->input('phone')) && strlen(preg_replace('/\D+/', '', (string) $this->input('phone'))) < 8) {
+                $validator->errors()->add('phone', 'El teléfono debe tener al menos 8 dígitos.');
+            }
+
             $department = $this->input('department');
             $municipality = $this->input('municipality');
 
@@ -38,6 +42,13 @@ class UpdateSaleCustomerRequest extends FormRequest
                 $validator->errors()->add('municipality', 'El municipio no pertenece al departamento seleccionado.');
             }
         });
+    }
+
+    public function messages(): array
+    {
+        return [
+            'phone.required' => 'El teléfono del cliente es obligatorio.',
+        ];
     }
 
     protected function prepareForValidation(): void

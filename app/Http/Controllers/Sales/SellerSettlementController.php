@@ -67,7 +67,7 @@ class SellerSettlementController extends Controller
                     $period['from'],
                     $period['to'],
                     $request->filled('salary_amount') ? (float) $request->input('salary_amount') : null,
-                    $request->filled('commission_percent') ? (float) $request->input('commission_percent') : null,
+                    $request->filled('commission_value') ? (float) $request->input('commission_value') : null,
                     $request->filled('apply_to_consignments') ? (float) $request->input('apply_to_consignments') : null,
                 );
             } catch (InvalidArgumentException $e) {
@@ -106,7 +106,7 @@ class SellerSettlementController extends Controller
                 'period_from' => $period['from'],
                 'period_to' => $period['to'],
                 'salary_amount' => $data['salary_amount'] ?? null,
-                'commission_percent' => $data['commission_percent'] ?? null,
+                'commission_value' => $data['commission_value'] ?? null,
                 'apply_to_consignments' => $data['apply_to_consignments'] ?? null,
                 'paid_at' => $data['paid_at'] ?? now(),
                 'payment_method' => $data['payment_method'] ?? null,

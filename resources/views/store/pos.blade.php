@@ -20,7 +20,11 @@
     .pos-tile[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
     .pos-tile-name { font-weight: 600; font-size: .92rem; line-height: 1.2; }
     .pos-tile-meta { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
-    .pos-tile-price { font-weight: 700; color: var(--ink); font-size: 1rem; }
+    .pos-tile-price { font-weight: 700; color: var(--ink); font-size: 1rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; }
+    .pos-price-old { text-decoration: line-through; color: var(--muted); font-weight: 500; font-size: .82rem; }
+    .pos-price-now { color: #b45309; }
+    .pos-tile-promo { align-self: flex-start; font-size: .72rem; }
+    .pos-promo-row { color: #b45309; font-weight: 600; }
     .pos-cart { position: sticky; top: 1rem; }
     .pos-lines { max-height: 34vh; overflow: auto; margin: 0 0 .75rem; }
     .pos-line { display: grid; grid-template-columns: 1fr auto; gap: .35rem .75rem; padding: .6rem 0; border-bottom: 1px dashed var(--line); }
@@ -74,6 +78,7 @@
             <button class="btn btn-secondary" type="button" id="pos-switch-open">Cambiar cajero (F8)</button>
         @endif
         <a class="btn btn-secondary" href="{{ route('sales.sales.index', ['channel' => 'store']) }}">Ventas de tienda</a>
+        <a class="btn btn-secondary" href="{{ route('store.print-help') }}" title="Imprimir tickets sin diálogo en Windows + Edge">Impresión directa</a>
     </div>
 </div>
 <script>
@@ -182,8 +187,10 @@
                 </div>
 
                 <div class="pos-totals">
+                    <div id="pos-list-row" hidden><span class="muted">Precio de lista</span><span id="pos-list">$0.00</span></div>
+                    <div id="pos-promo-row" class="pos-promo-row" hidden><span id="pos-promo-label">Promo HUB</span><span id="pos-promo-save">−$0.00</span></div>
                     <div><span class="muted">Subtotal</span><span id="pos-subtotal">$0.00</span></div>
-                    <div><span class="muted">Descuento</span><span id="pos-discount">−$0.00</span></div>
+                    <div><span class="muted">Descuento extra</span><span id="pos-discount">−$0.00</span></div>
                     <div><span>Total (IVA incluido)</span><span class="pos-total" id="pos-total">$0.00</span></div>
                 </div>
 
@@ -223,7 +230,22 @@
         const storageKey = 'rolo-pos-cart-{{ $currentStore->id }}';
         const canOverridePrice = @json($canOverridePrice);
         const fmt = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
-        const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const fmtPct = (n) => {
+            const value = Math.round((Number(n) || 0) * 10) / 10;
+            return (Number.isInteger(value) ? String(value) : value.toFixed(1)) + '%';
+        };
+        const promoPercentOf = (item) => {
+            const regular = Number(item.regular_price || 0);
+            const price = Number(item.price || 0);
+            if (regular <= 0 || regular <= price + 0.009) return 0;
+            const derived = ((regular - price) / regular) * 100;
+            const stored = Number(item.promo_percent);
+            if (stored > 0 && Math.abs(derived - stored) <= 0.55) return stored;
+            return derived;
+        };
+        const hasVisiblePromo = (item) => Math.round(promoPercentOf(item) * 10) / 10 >= 0.1;
+        const promoBadgeText = (item) => `Promo HUB −${fmtPct(promoPercentOf(item))}`;
+        const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/'/g, '-');
 
         const grid = document.getElementById('pos-grid');
         const search = document.getElementById('pos-search');
@@ -241,6 +263,28 @@
 
         const catalog = () => (kind === 'products' ? products : combos);
         const canSell = (item) => item.on_demand || item.stock > 0;
+        const hydratePromo = (line) => {
+            if (line.type !== 'products') return line;
+            const product = products.find((item) => item.id === line.id);
+            if (!product) return line;
+            return {
+                ...line,
+                regular_price: Number(product.regular_price || 0),
+                promo: !!product.promo,
+                promo_label: product.promo_label || 'Promo',
+                promo_percent: Number(product.promo_percent || 0),
+            };
+        };
+        cart = cart.map(hydratePromo);
+        const lineHasPromo = (line) => hasVisiblePromo(line);
+        const linePromoSave = (line) => lineHasPromo(line)
+            ? Math.round((Number(line.regular_price) - Number(line.price)) * line.qty * 100) / 100
+            : 0;
+        const listTotal = () => cart.reduce((sum, line) => {
+            const regular = lineHasPromo(line) ? Number(line.regular_price) : Number(line.price);
+            return sum + line.qty * regular;
+        }, 0);
+        const promoSave = () => cart.reduce((sum, line) => sum + linePromoSave(line), 0);
 
         const renderGrid = () => {
             const q = norm(search.value.trim());
@@ -257,10 +301,15 @@
                 btn.type = 'button';
                 btn.className = 'pos-tile';
                 btn.disabled = !canSell(item);
+                const promo = hasVisiblePromo(item);
                 btn.innerHTML = `
                     <span class="pos-tile-name"></span>
                     <span class="pos-tile-meta"><span class="code"></span><span class="stock"></span></span>
-                    <span class="pos-tile-price">${fmt(item.price)}</span>`;
+                    <span class="pos-tile-price">
+                        ${promo ? `<span class="pos-price-old">${fmt(item.regular_price)}</span>` : ''}
+                        <span class="${promo ? 'pos-price-now' : ''}">${fmt(item.price)}</span>
+                    </span>
+                    ${promo ? `<span class="badge badge-warn pos-tile-promo">${promoBadgeText(item)}</span>` : ''}`;
                 btn.querySelector('.pos-tile-name').textContent = (item.favorite ? '★ ' : '') + item.name;
                 btn.querySelector('.code').textContent = item.code;
                 btn.querySelector('.stock').textContent = item.on_demand ? 'On demand' : `Stock ${item.stock}`;
@@ -279,7 +328,20 @@
                 }
                 existing.qty += 1;
             } else {
-                cart.push({ type, id: item.id, name: item.name, code: item.code, price: Number(item.price), qty: 1, stock: item.stock, on_demand: !!item.on_demand });
+                cart.push({
+                    type,
+                    id: item.id,
+                    name: item.name,
+                    code: item.code,
+                    price: Number(item.price),
+                    regular_price: Number(item.regular_price || item.price),
+                    promo: !!item.promo,
+                    promo_label: item.promo_label || 'Promo',
+                    promo_percent: Number(item.promo_percent || 0),
+                    qty: 1,
+                    stock: item.stock,
+                    on_demand: !!item.on_demand,
+                });
             }
             render();
         };
@@ -311,7 +373,9 @@
                     </div>
                     <div style="text-align:right"><button type="button" class="pos-remove" data-act="remove">Quitar</button></div>`;
                 row.querySelector('.pos-line-name').textContent = (line.type === 'combos' ? 'Combo · ' : '') + line.name;
-                row.querySelector('.muted').textContent = `${line.code} · ${fmt(line.price)} c/u`;
+                row.querySelector('.muted').innerHTML = lineHasPromo(line)
+                    ? `${line.code} · <span class="pos-price-old">${fmt(line.regular_price)}</span> <span class="pos-price-now">${fmt(line.price)}</span> c/u · ${promoBadgeText(line)}`
+                    : `${line.code} · ${fmt(line.price)} c/u`;
                 row.querySelector('.pos-line-total').textContent = fmt(line.qty * line.price);
                 row.querySelector('[data-act="qty"]').value = line.qty;
                 const priceInput = row.querySelector('[data-act="price"]');
@@ -356,6 +420,22 @@
         };
 
         const renderTotals = () => {
+            const save = promoSave();
+            const listRow = document.getElementById('pos-list-row');
+            const promoRow = document.getElementById('pos-promo-row');
+            if (save > 0.009) {
+                listRow.hidden = false;
+                promoRow.hidden = false;
+                const percents = [...new Set(cart.filter(lineHasPromo).map((line) => fmtPct(promoPercentOf(line))))];
+                document.getElementById('pos-promo-label').textContent = percents.length === 1
+                    ? `Promo HUB −${percents[0]}`
+                    : 'Promo HUB (varios %)';
+                document.getElementById('pos-list').textContent = fmt(listTotal());
+                document.getElementById('pos-promo-save').textContent = '−' + fmt(save);
+            } else {
+                listRow.hidden = true;
+                promoRow.hidden = true;
+            }
             document.getElementById('pos-subtotal').textContent = fmt(subtotal());
             document.getElementById('pos-discount').textContent = '−' + fmt(discount());
             document.getElementById('pos-total').textContent = fmt(total());
@@ -435,7 +515,9 @@
 
         const findByCode = (raw) => {
             const q = norm(raw.trim());
-            return products.find((p) => norm(p.code) === q) || combos.find((p) => norm(p.code) === q);
+            return products.find((p) => norm(p.code) === q)
+                || products.find((p) => (p.barcodes || []).some((b) => norm(b) === q))
+                || combos.find((p) => norm(p.code) === q);
         };
         const addExact = (item) => addToCart(products.includes(item) ? 'products' : 'combos', item);
 

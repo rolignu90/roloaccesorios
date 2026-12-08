@@ -15,6 +15,8 @@
     $canEditPerm = auth()->user()->can('sales.edit');
     $canVoidPerm = auth()->user()->can('sales.void');
     $canUpdateSistrack = $canEdit && $sale->hasSistrackLabel();
+    $courierName = $sale->shippingCarrier?->courierName() ?? 'Sistrack';
+    $canPrintCourierLabel = $sale->hasSistrackLabel() && $sale->courier_provider === 'tnt' && auth()->user()->can('sales.export');
     $sistrackActions = $canEditPerm && ($canUpdateSistrack || $sale->canSyncSistrackStatus() || $sale->canResendToSistrack());
     $statusActions = $canEditPerm && ($sale->canMarkDelivered() || $sale->canMarkReturned());
     $voidAction = $canVoidPerm && ! $sale->isVoided()
@@ -37,7 +39,7 @@
                 (<a href="{{ route('store.cash.show', $sale->cashSession) }}">{{ $sale->cashSession->number }}</a>)
             @endif
             @if ($sale->isPaidBeforeShipping())
-                · Sistrack cobrará {{ money($sale->sistrackCollectAmount()) }} (ya pagado)
+                · {{ $courierName }} cobrará {{ money($sale->sistrackCollectAmount()) }} (ya pagado)
             @endif
         </p>
     </div>
@@ -45,8 +47,11 @@
         @if ($canEditPerm && $sale->canSendToSistrack())
             <form method="POST" action="{{ route('sales.sales.send-sistrack.one', $sale) }}" id="sistrack-one-form">
                 @csrf
-                <button class="btn" type="submit" id="sistrack-one-btn" @if ($sale->isPaidBeforeShipping()) title="Sistrack cobrará $0.00 porque ya pagó por transferencia" @endif>Enviar a Sistrack</button>
+                <button class="btn" type="submit" id="sistrack-one-btn" @if ($sale->isPaidBeforeShipping()) title="{{ $courierName }} cobrará $0.00 porque ya pagó por transferencia" @endif>Enviar a {{ $courierName }}</button>
             </form>
+        @endif
+        @if ($canPrintCourierLabel)
+            <button class="btn btn-secondary" type="button" data-label-modal-open>Imprimir etiqueta T&amp;T</button>
         @endif
         @if ($sale->isStoreSale())
             <a class="btn btn-secondary" href="{{ route('store.sales.ticket', $sale) }}" target="_blank">Imprimir ticket</a>
@@ -57,11 +62,11 @@
                 <summary class="btn btn-secondary">Más acciones ▾</summary>
                 <div class="action-menu-panel">
                     @if ($sistrackActions)
-                        <div class="action-menu-label">Sistrack</div>
+                        <div class="action-menu-label">{{ $courierName }}</div>
                         @if ($canUpdateSistrack)
-                            <form method="POST" action="{{ route('sales.sales.update-sistrack.one', $sale) }}" onsubmit="return confirm('¿Actualizar la orden en Sistrack con los datos actuales?\n\nMisma guía: cliente, dirección, descripción y monto a cobrar.')">
+                            <form method="POST" action="{{ route('sales.sales.update-sistrack.one', $sale) }}" onsubmit="return confirm(@js('¿Actualizar la orden en '.$courierName.' con los datos actuales?'."\n\n".($courierName === 'T&T' ? 'T&T solo permite cambiar destinatario y monto a cobrar; la descripción queda igual.' : 'Misma guía: cliente, dirección, descripción y monto a cobrar.')))">
                                 @csrf
-                                <button type="submit" title="Envía a Sistrack los datos actuales sin crear guía nueva">Actualizar Sistrack ahora</button>
+                                <button type="submit" title="Envía los datos actuales sin crear guía nueva">Actualizar {{ $courierName }} ahora</button>
                             </form>
                         @endif
                         @if ($sale->canSyncSistrackStatus())
@@ -103,7 +108,7 @@
                                 default => "¿Anular esta venta?\n\nSe restaura stock.",
                             };
                             if ($sale->hasSistrackLabel()) {
-                                $voidConfirm .= "\n\nOJO: ya está en Sistrack. Esto no cancela la guía allá; cancélala también en Sistrack.";
+                                $voidConfirm .= "\n\nOJO: ya está en {$courierName}. Esto no cancela la guía allá; cancélala también en {$courierName}.";
                             }
                         @endphp
                         @if ($sistrackActions || $statusActions)<div class="action-menu-sep"></div>@endif
@@ -122,10 +127,10 @@
     <label class="card" data-sistrack-toggle style="display:flex;gap:.6rem;align-items:flex-start;margin-bottom:1rem;cursor:pointer;border-color:#fcd9b6;background:#fff8f1">
         <input type="checkbox" id="update-sistrack-toggle" style="width:auto;margin-top:.2rem">
         <span>
-            <strong>Actualizar también en Sistrack al guardar cambios</strong>
+            <strong>Actualizar también en {{ $courierName }} al guardar cambios</strong>
             <span class="muted" style="display:block;font-size:.88rem;margin-top:.2rem">
-                Esta venta ya tiene guía en Sistrack (ID {{ $sale->sistrack_external_id }}). Si lo marcas, cada cambio que guardes abajo (cliente, envío, productos, descuentos) actualiza la misma orden allá: cliente, dirección, descripción y monto a cobrar.
-                Si no, solo cambia aquí. También puedes usar «Más acciones → Actualizar Sistrack ahora» al terminar.
+                Esta venta ya tiene guía en {{ $courierName }} ({{ $sale->customerTrackingCode() ?? 'ID '.$sale->sistrack_external_id }}). Si lo marcas, cada cambio que guardes abajo (cliente, envío, productos, descuentos) actualiza la misma orden allá: cliente, dirección, descripción y monto a cobrar.
+                Si no, solo cambia aquí. También puedes usar «Más acciones → Actualizar {{ $courierName }} ahora» al terminar.
             </span>
         </span>
     </label>
@@ -166,19 +171,25 @@
                 <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500;color:#991b1b">En ruta ≥ 7 días</div>
             @endif
             @if ($sale->sistrack_shipping_status)
-                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Sistrack: {{ $sale->sistrack_shipping_status }}</div>
+                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">{{ $courierName }}: {{ $sale->sistrack_shipping_status }}</div>
             @endif
         </strong>
     </div>
     <div class="card">
-        Sistrack
+        {{ $courierName }}
         <strong>
             @if ($sale->has_shipping)
                 <span class="badge {{ $sale->isSistrackSent() ? 'badge-ok' : ($sale->sistrack_status === 'failed' ? 'badge-off' : 'badge-warn') }}">
                     {{ $sale->sistrackStatusLabel() }}
                 </span>
-                @if ($sale->sistrack_external_id)
-                    <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">ID {{ $sale->sistrack_external_id }}</div>
+                @if ($sale->customerTrackingCode())
+                    <div style="margin-top:.45rem;font-size:.85rem;font-weight:500">
+                        @include('partials.courier-tracking', [
+                            'code' => $sale->customerTrackingCode(),
+                            'url' => $sale->courier_provider === 'tnt' ? $sale->courier_tracking_url : null,
+                            'courier' => $sale->courier_provider === 'tnt' ? 'T&T' : 'Sistrack',
+                        ])
+                    </div>
                 @endif
                 @if ($sale->sistrack_last_error)
                     <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500;color:#991b1b">{{ $sale->sistrack_last_error }}</div>
@@ -193,9 +204,9 @@
             @endif
         </strong>
     </div>
-    <div class="card">Base s/IVA<strong>{{ money($sale->taxable_base) }}</strong></div>
-    <div class="card">IVA {{ number_format($sale->vat_rate * 100, 0) }}%<strong>{{ money($sale->vat_amount) }}</strong></div>
-    <div class="card">Productos c/IVA<strong>{{ money((float) $sale->total - (float) $sale->shipping_amount) }}</strong></div>
+    <div class="card">Productos<strong>{{ money((float) $sale->total - (float) $sale->shipping_amount) }}</strong>
+        <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Incluye IVA {{ money($sale->vat_amount) }}</div>
+    </div>
     <div class="card">Envío al cliente
         <strong>
             @if (! $sale->has_shipping)
@@ -212,12 +223,10 @@
     </div>
     <div class="card">Total a cobrar<strong>{{ money($sale->total) }}</strong></div>
     @if ($canSeeCosts)
-    <div class="card">COGS FIFO<strong>{{ money($sale->cogs_total) }}</strong></div>
-    <div class="card">Margen producto s/IVA<strong>{{ money($sale->grossMarginWithoutVat()) }}</strong>
-        <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Sin envío</div>
-    </div>
-    <div class="card">Margen producto c/IVA<strong>{{ money($sale->grossMarginWithVat()) }}</strong>
-        <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Sin envío</div>
+    <div class="card">Ganancia<strong @style(['color: var(--danger)' => $sale->realMarginWithVat() < 0])>{{ money($sale->realMarginWithVat()) }}</strong>
+        <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">
+            {{ money($sale->total) }} venta − {{ money($sale->cogs_total) }} costo{{ $sale->carrierCostTotal() > 0 ? ' − '.money($sale->carrierCostTotal()).' courier' : '' }}
+        </div>
     </div>
     @endif
 </div>
@@ -280,8 +289,8 @@
                     <input id="customer_name" type="text" name="name" value="{{ old('name', $customer->name) }}" required autocomplete="off">
                 </div>
                 <div class="field">
-                    <label for="customer_phone">Teléfono</label>
-                    <input id="customer_phone" type="text" name="phone" value="{{ old('phone', $customer->phone) }}" autocomplete="off">
+                    <label for="customer_phone">Teléfono *</label>
+                    <input id="customer_phone" type="text" name="phone" value="{{ old('phone', $customer->phone) }}" autocomplete="off" inputmode="tel" required>
                 </div>
             </div>
             <div class="grid-2">
@@ -356,18 +365,16 @@
         @if ($sale->has_shipping)
             <div class="meta" style="margin:0 0 1rem">
                 <div class="card">Empresa<strong>{{ $sale->shippingCarrier?->name ?? '—' }}</strong></div>
+                <div class="card">Tipo T&amp;T<strong>{{ \App\Support\TntAgencies::TYPE_LABELS[$sale->tntDeliveryType()] ?? 'Puerta a puerta' }}</strong></div>
+                @if ($sale->isAgencyToAgency())
+                    <div class="card">Agencia destino<strong>{{ \App\Support\TntAgencies::name((int) $sale->tnt_destination_agency_id) ?? '—' }}</strong></div>
+                @endif
                 <div class="card">Cobrado al cliente<strong>{{ money($sale->shipping_amount) }}</strong></div>
                 @if ($canSeeCosts)
                 <div class="card">Costo envío (empresa)<strong>{{ money($sale->carrier_shipping_cost) }}</strong></div>
                 <div class="card">Comisión COD<strong>{{ money($sale->carrier_commission_amount) }}</strong></div>
                 <div class="card">Costo total empresa<strong>{{ money($sale->carrierCostTotal()) }}</strong></div>
                 <div class="card">Dif. envío (cliente − empresa)<strong>{{ money($sale->shippingSpread()) }}</strong></div>
-                <div class="card">Margen real s/IVA<strong>{{ money($sale->realMarginWithoutVat()) }}</strong>
-                    <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Producto + envío cliente − costos empresa</div>
-                </div>
-                <div class="card">Margen real c/IVA<strong>{{ money($sale->realMarginWithVat()) }}</strong>
-                    <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Total cobrado − COGS − costos empresa</div>
-                </div>
                 @endif
             </div>
         @endif
@@ -395,6 +402,30 @@
                         @endif
                     </div>
                     <div class="field">
+                        <label for="tnt_delivery_type">Tipo de envío T&amp;T</label>
+                        @php
+                            $selectedType = old('tnt_delivery_type', $sale->tntDeliveryType());
+                        @endphp
+                        <select id="tnt_delivery_type" name="tnt_delivery_type" data-tnt-delivery-type @disabled(! $sale->has_shipping)>
+                            @foreach ($tntDeliveryTypes ?? [] as $type => $label)
+                                <option value="{{ $type }}" @selected($selectedType === $type)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="field" data-tnt-agency-fields style="{{ $selectedType === \App\Support\TntAgencies::TYPE_AGENCY ? '' : 'display:none' }}">
+                        <label for="tnt_destination_agency_id">Agencia de destino</label>
+                        <input type="hidden" name="tnt_origin_agency_id" value="{{ old('tnt_origin_agency_id', $sale->tnt_origin_agency_id ?: ($tntDefaultOriginAgencyId ?? 606)) }}">
+                        <select id="tnt_destination_agency_id" name="tnt_destination_agency_id">
+                            <option value="">— Selecciona agencia —</option>
+                            @foreach ($tntAgencies ?? [] as $agency)
+                                <option value="{{ $agency['id'] }}" @selected((string) old('tnt_destination_agency_id', $sale->tnt_destination_agency_id) === (string) $agency['id'])>
+                                    {{ $agency['name'] }} ({{ $agency['municipality'] }})
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="muted" style="margin:.35rem 0 0">Origen por defecto: Hub Ilopango. T&amp;T no deja cambiar puerta a puerta en una guía ya creada; hay que reenviar.</p>
+                    </div>
+                    <div class="field">
                         <label for="sale_notes">Notas</label>
                         <textarea id="sale_notes" name="notes" rows="3">{{ old('notes', $sale->notes) }}</textarea>
                     </div>
@@ -417,7 +448,7 @@
             <h2 style="margin:0;font-size:1.1rem">Ítems</h2>
             <p class="muted" style="margin:.35rem 0 0">
                 @if ($canEdit)
-                    Puedes corregir cantidad, precio c/IVA y descuentos de línea. El stock FIFO y la comisión COD se recalculan.
+                    Puedes corregir cantidad, precio y descuentos de línea (todo con IVA incluido). El stock FIFO y la comisión COD se recalculan.
                 @endif
             </p>
         </div>
@@ -429,12 +460,12 @@
             @method('PATCH')
             <h3 style="margin:0 0 .5rem;font-size:1rem">Rectificar total de productos</h3>
             <p class="muted" style="margin:0 0 .75rem">
-                Escribe el <strong>total productos c/IVA</strong> que quieres cobrar (sin envío). Se ajusta el descuento global automáticamente.
+                Escribe el <strong>total de productos</strong> que quieres cobrar (sin envío). Se ajusta el descuento global automáticamente.
                 Total actual productos: {{ money((float) $sale->total - (float) $sale->shipping_amount) }} · a cobrar con envío: {{ money($sale->total) }}
             </p>
             <div class="grid-3" style="align-items:end">
                 <div class="field" style="margin:0">
-                    <label for="target_products_total_with_vat">Total productos c/IVA deseado</label>
+                    <label for="target_products_total_with_vat">Total productos deseado</label>
                     <input
                         id="target_products_total_with_vat"
                         type="number"
@@ -450,7 +481,7 @@
                     <input id="discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', number_format((float) $sale->discount_percent, 2, '.', '')) }}">
                 </div>
                 <div class="field" style="margin:0">
-                    <label for="discount_amount">Desc. global monto c/IVA</label>
+                    <label for="discount_amount">Desc. global monto</label>
                     <input id="discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $sale->discount_amount, 2, '.', '')) }}">
                 </div>
             </div>
@@ -474,12 +505,10 @@
             <tr>
                 <th>Producto</th>
                 <th>Cant.</th>
-                <th>P. unit c/IVA</th>
+                <th>Precio unit.</th>
                 <th>Desc. % / $</th>
-                <th>Subtotal</th>
-                <th>IVA</th>
                 <th>Total</th>
-                @if ($canSeeCosts)<th>COGS</th>@endif
+                @if ($canSeeCosts)<th>Costo</th>@endif
                 @if ($canEdit)
                     <th></th>
                 @endif
@@ -503,12 +532,12 @@
                                 @csrf
                                 @method('PATCH')
                                 <input type="number" min="0" step="1" name="quantity" value="{{ old('quantity', $item->quantity) }}" required title="Cantidad" style="margin:0;width:100%">
-                                <input type="number" min="0" step="0.01" name="unit_price_with_vat" value="{{ old('unit_price_with_vat', number_format($itemUnitWithVat, 2, '.', '')) }}" required title="Precio unitario c/IVA" style="margin:0;width:100%">
+                                <input type="number" min="0" step="0.01" name="unit_price_with_vat" value="{{ old('unit_price_with_vat', number_format($itemUnitWithVat, 2, '.', '')) }}" required title="Precio unitario" style="margin:0;width:100%">
                                 <input type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', number_format((float) $item->discount_percent, 2, '.', '')) }}" title="Desc. %" style="margin:0;width:100%">
-                                <input type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $item->discount_amount, 2, '.', '')) }}" title="Desc. monto c/IVA" style="margin:0;width:100%">
+                                <input type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $item->discount_amount, 2, '.', '')) }}" title="Desc. monto" style="margin:0;width:100%">
                                 <button class="btn btn-secondary" type="submit" style="padding:.4rem .65rem">OK</button>
                             </form>
-                            <div class="muted" style="font-size:.75rem;margin-top:.25rem">cant · precio c/IVA · desc% · desc$</div>
+                            <div class="muted" style="font-size:.75rem;margin-top:.25rem">cant · precio · desc% · desc$</div>
                         </td>
                     @else
                         <td>{{ $item->quantity }}</td>
@@ -519,8 +548,6 @@
                             @if ($item->discount_percent == 0 && $item->discount_amount == 0) — @endif
                         </td>
                     @endif
-                    <td>{{ money($item->line_subtotal) }}</td>
-                    <td>{{ money($item->line_vat) }}</td>
                     <td>{{ money($item->line_total) }}</td>
                     @if ($canSeeCosts)<td>{{ money($item->cogs_total) }}</td>@endif
                     @if ($canEdit)
@@ -550,7 +577,7 @@
                         @foreach ($products as $product)
                             <option
                                 value="{{ $product->id }}"
-                                data-price="{{ number_format((float) $product->effectiveSalePriceWithVat(), 2, '.', '') }}"
+                                data-price="{{ number_format((float) $product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_SHIPPING), 2, '.', '') }}"
                                 @selected((string) old('product_id') === (string) $product->id)
                             >
                                 {{ $product->code }} — {{ $product->name }}
@@ -565,7 +592,7 @@
                     <input id="add_quantity" type="number" min="1" step="1" name="quantity" value="{{ old('quantity', 1) }}" required>
                 </div>
                 <div class="field">
-                    <label for="add_unit_price_with_vat">Precio c/IVA (USD) *</label>
+                    <label for="add_unit_price_with_vat">Precio (USD) *</label>
                     <input
                         id="add_unit_price_with_vat"
                         type="number"
@@ -584,7 +611,7 @@
                     <input id="add_discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', 0) }}">
                 </div>
                 <div class="field">
-                    <label for="add_discount_amount">Desc. monto c/IVA</label>
+                    <label for="add_discount_amount">Desc. monto</label>
                     <input id="add_discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', 0) }}">
                 </div>
             </div>
@@ -666,11 +693,78 @@
     </script>
 @endif
 
+@if ($canPrintCourierLabel)
+@php
+    $labelSize = request()->cookie('sistrack_label_size', \App\Services\SistrackClient::LABEL_DEFAULT_SIZE);
+    $labelHints = [
+        'EES4X4' => 'Etiqueta cuadrada para impresora térmica.',
+        'EESSLOGOOBNEW' => 'Tamaño estándar de guía en impresora térmica.',
+        'EES3X4' => 'Etiqueta pequeña para impresora térmica.',
+        'EESL' => 'Hoja carta normal, dos etiquetas por página.',
+    ];
+@endphp
+<div id="label-modal" class="label-modal" hidden aria-hidden="true">
+    <div class="label-modal__backdrop" data-label-modal-close></div>
+    <form class="label-modal__panel" role="dialog" aria-modal="true" aria-labelledby="label-modal-title"
+          method="GET" action="{{ route('sales.sales.courier-label.one', $sale) }}" target="_blank" id="label-modal-form">
+        <h2 id="label-modal-title" style="margin:0 0 .25rem;font-size:1.15rem">Imprimir etiqueta T&amp;T</h2>
+        <p class="muted" style="margin:0 0 .9rem">{{ $sale->number }} · {{ $customer?->name }}</p>
+        <fieldset class="label-modal__sizes">
+            <legend class="muted" style="font-size:.85rem;margin-bottom:.45rem">Tamaño de la etiqueta</legend>
+            @foreach (\App\Services\SistrackClient::LABEL_SIZES as $value => $label)
+                <label class="label-modal__option">
+                    <input type="radio" name="size" value="{{ $value }}" @checked($labelSize === $value)>
+                    <span>
+                        <strong>{{ $label }}</strong>
+                        <small class="muted">{{ $labelHints[$value] ?? '' }}</small>
+                    </span>
+                </label>
+            @endforeach
+        </fieldset>
+        <div class="actions" style="margin-top:1rem;justify-content:flex-end">
+            <button type="button" class="btn btn-secondary" data-label-modal-close>Cancelar</button>
+            <button type="submit" class="btn">Imprimir</button>
+        </div>
+    </form>
+</div>
+<style>
+    .label-modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:1rem}
+    .label-modal[hidden]{display:none!important}
+    .label-modal__backdrop{position:absolute;inset:0;background:rgba(17,17,17,.45)}
+    .label-modal__panel{position:relative;width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:1.15rem 1.25rem}
+    .label-modal__sizes{border:0;margin:0;padding:0;display:grid;gap:.5rem}
+    .label-modal__option{display:flex;gap:.65rem;align-items:flex-start;padding:.6rem .75rem;border:1px solid var(--line);border-radius:var(--radius);cursor:pointer}
+    .label-modal__option:has(input:checked){border-color:var(--accent,#e85d04);background:#fff8f1}
+    .label-modal__option input{margin-top:.2rem}
+    .label-modal__option span{display:grid;gap:.1rem}
+</style>
+<script>
+(() => {
+    const modal = document.getElementById('label-modal');
+    const form = document.getElementById('label-modal-form');
+    if (!modal || !form) return;
+    const open = () => {
+        modal.hidden = false;
+        modal.setAttribute('aria-hidden', 'false');
+        (form.querySelector('input[name="size"]:checked') || form.querySelector('input[name="size"]'))?.focus();
+    };
+    const close = () => {
+        modal.hidden = true;
+        modal.setAttribute('aria-hidden', 'true');
+    };
+    document.querySelectorAll('[data-label-modal-open]').forEach((el) => el.addEventListener('click', open));
+    modal.querySelectorAll('[data-label-modal-close]').forEach((el) => el.addEventListener('click', close));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
+    form.addEventListener('submit', () => setTimeout(close, 50));
+})();
+</script>
+@endif
+
 @if ($sale->canSendToSistrack() || $sale->canResendToSistrack())
 <div id="sistrack-modal" class="sistrack-modal" hidden aria-hidden="true">
     <div class="sistrack-modal__backdrop"></div>
     <div class="sistrack-modal__panel" role="dialog" aria-modal="true" aria-labelledby="sistrack-modal-title">
-        <h2 id="sistrack-modal-title" style="margin:0 0 .5rem;font-size:1.15rem">{{ $sale->canResendToSistrack() ? 'Reenviando a Sistrack' : 'Enviando a Sistrack' }}</h2>
+        <h2 id="sistrack-modal-title" style="margin:0 0 .5rem;font-size:1.15rem">{{ $sale->canResendToSistrack() ? 'Reenviando a '.$courierName : 'Enviando a '.$courierName }}</h2>
         <p class="muted" id="sistrack-modal-current" style="margin:0 0 .75rem">Preparando…</p>
         <div class="sistrack-modal__progress-wrap">
             <div class="sistrack-modal__progress" id="sistrack-modal-bar" style="width:0%"></div>
@@ -700,13 +794,14 @@
     const modalClose = document.getElementById('sistrack-modal-close');
     const number = @json($sale->number);
     const isResend = @json($sale->canResendToSistrack());
+    const courier = @json($courierName);
     const csrf = form?.querySelector('input[name="_token"]')?.value || '';
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const ok = isResend
-            ? confirm('¿Reenviar a Sistrack?\n\nSe crea una etiqueta nueva. Úsalo si borraste la anterior. Si todavía existe, Sistrack puede rechazar el duplicado.')
-            : confirm('¿Enviar esta venta a Sistrack / Express El Salvador?');
+            ? confirm(`¿Reenviar a ${courier}?\n\nSe crea una guía nueva. Úsalo si borraste la anterior o si se envió al Sistrack viejo.`)
+            : confirm(`¿Enviar esta venta a ${courier} / Express El Salvador?`);
         if (!ok) return;
         if (btn) btn.disabled = true;
         modal.hidden = false;
@@ -730,7 +825,7 @@
             const data = await res.json().catch(() => ({}));
             if (modalBar) modalBar.style.width = '100%';
             if (!res.ok || data.ok === false) {
-                if (modalCurrent) modalCurrent.textContent = data.message || 'Falló el envío a Sistrack.';
+                if (modalCurrent) modalCurrent.textContent = data.message || `Falló el envío a ${courier}.`;
             } else {
                 if (modalCurrent) modalCurrent.textContent = data.message || `Venta ${number} enviada correctamente.`;
             }
@@ -746,4 +841,14 @@
 })();
 </script>
 @endif
+<script>
+(() => {
+    const type = document.querySelector('[data-tnt-delivery-type]');
+    const fields = document.querySelector('[data-tnt-agency-fields]');
+    if (!type || !fields) return;
+    const sync = () => { fields.style.display = type.value === 'AGENCY_TO_AGENCY' ? '' : 'none'; };
+    type.addEventListener('change', sync);
+    sync();
+})();
+</script>
 @endsection

@@ -14,6 +14,7 @@ use App\Models\Store;
 use App\Models\User;
 use App\Services\StoreService;
 use App\Support\CurrentStore;
+use App\Support\EscPosTicket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -38,14 +39,20 @@ class PosController extends Controller
         $products = Product::query()
             ->where('is_active', true)
             ->withSum('inventoryLots as stock_on_hand', 'quantity_remaining')
+            ->with('barcodes:id,product_id,code')
             ->orderByDesc('is_favorite')
             ->orderBy('name')
             ->get()
             ->map(fn (Product $product) => [
                 'id' => $product->id,
                 'code' => (string) $product->code,
+                'barcodes' => $product->barcodes->pluck('code')->values(),
                 'name' => $product->name,
-                'price' => $product->effectiveSalePriceWithVat(),
+                'price' => $product->effectiveSalePriceWithVat(Product::PROMO_CHANNEL_STORE),
+                'regular_price' => $product->salePriceWithVat(),
+                'promo' => $product->hasVisiblePromo(Product::PROMO_CHANNEL_STORE),
+                'promo_label' => $product->promoBadgeLabel(Product::PROMO_CHANNEL_STORE),
+                'promo_percent' => $product->promoDiscountPercent(Product::PROMO_CHANNEL_STORE),
                 'stock' => (int) ($product->stock_on_hand ?? 0),
                 'on_demand' => (bool) $product->on_demand,
                 'favorite' => (bool) $product->is_favorite,
@@ -195,6 +202,7 @@ class PosController extends Controller
         return view('store.ticket', [
             'sale' => $sale,
             'store' => $sale->store,
+            'escpos' => base64_encode(EscPosTicket::forSale($sale, $sale->store)),
         ]);
     }
 }

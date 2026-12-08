@@ -11,7 +11,10 @@ use App\Http\Controllers\Inventory\FreeShippingController;
 use App\Http\Controllers\Inventory\InventoryDashboardController;
 use App\Http\Controllers\Inventory\InventoryMovementController;
 use App\Http\Controllers\Inventory\OnDemandSaleController;
+use App\Http\Controllers\Inventory\ProductBarcodeController;
 use App\Http\Controllers\Inventory\ProductController;
+use App\Http\Controllers\Inventory\ProductDecisionController;
+use App\Http\Controllers\Inventory\ProductPromoController;
 use App\Http\Controllers\Inventory\ProductLabelController;
 use App\Http\Controllers\Inventory\ProductSalesController;
 use App\Http\Controllers\Inventory\StockReceiptController;
@@ -22,7 +25,11 @@ use App\Http\Controllers\Logistics\LogisticsSettlementController;
 use App\Http\Controllers\Logistics\LogisticsShipmentController;
 use App\Http\Controllers\Sales\CustomerController;
 use App\Http\Controllers\Sales\SaleController;
+use App\Http\Controllers\Sales\SalesControlController;
+use App\Http\Controllers\Sales\WhatsAppImportController;
+use App\Http\Controllers\Sales\WhatsAppInboxController;
 use App\Http\Controllers\Sales\SellerController;
+use App\Http\Controllers\Sales\SellerCommissionController;
 use App\Http\Controllers\Sales\SellerSettlementController;
 use App\Http\Controllers\Sales\ShippingCarrierController;
 use App\Http\Controllers\Settings\RoleController;
@@ -55,13 +62,18 @@ Route::middleware(['auth', 'account'])->group(function () {
             Route::get('movements', [InventoryMovementController::class, 'index'])->name('movements.index');
             Route::get('sold', [ProductSalesController::class, 'index'])->name('sold.index');
             Route::get('sold/export', [ProductSalesController::class, 'export'])->name('sold.export');
+            Route::get('decisions', [ProductDecisionController::class, 'index'])->name('decisions.index');
         });
 
         Route::middleware('permission:inventory.manage')->group(function () {
             Route::get('products/bulk-prices', [ProductController::class, 'bulkPrices'])->name('products.bulk-prices');
             Route::put('products/bulk-prices', [ProductController::class, 'updateBulkPrices'])->name('products.bulk-prices.update');
+            Route::get('products/bulk-promos', [ProductPromoController::class, 'index'])->name('products.bulk-promos');
+            Route::post('products/bulk-promos/apply', [ProductPromoController::class, 'apply'])->name('products.bulk-promos.apply');
             Route::resource('products', ProductController::class)->except(['index', 'show']);
             Route::get('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
+            Route::post('products/{product}/barcodes', [ProductBarcodeController::class, 'store'])->name('products.barcodes.store');
+            Route::delete('products/{product}/barcodes/{barcode}', [ProductBarcodeController::class, 'destroy'])->name('products.barcodes.destroy');
             Route::resource('combos', ComboController::class)->except(['index', 'show']);
             Route::post('combos/{combo}/duplicate', [ComboController::class, 'duplicate'])->name('combos.duplicate');
             Route::get('free-shipping', [FreeShippingController::class, 'index'])->name('free-shipping.index');
@@ -89,6 +101,7 @@ Route::middleware(['auth', 'account'])->group(function () {
             Route::post('stock/receive', [StockReceiptController::class, 'store'])->name('stock.store');
             Route::get('stock/lots/{lot}/edit', [StockReceiptController::class, 'edit'])->name('stock.edit');
             Route::put('stock/lots/{lot}', [StockReceiptController::class, 'update'])->name('stock.update');
+            Route::post('stock/lots/{lot}/barcode', [StockReceiptController::class, 'storeBarcode'])->name('stock.barcode');
             Route::delete('stock/lots/{lot}', [StockReceiptController::class, 'destroy'])->name('stock.destroy');
         });
     });
@@ -102,6 +115,7 @@ Route::middleware(['auth', 'account'])->group(function () {
 
         Route::middleware('permission:sellers.manage')->group(function () {
             Route::resource('sellers', SellerController::class);
+            Route::get('commissions', [SellerCommissionController::class, 'index'])->name('commissions.index');
             Route::get('seller-settlements', [SellerSettlementController::class, 'index'])->name('seller-settlements.index');
             Route::get('seller-settlements/create', [SellerSettlementController::class, 'create'])->name('seller-settlements.create');
             Route::post('seller-settlements', [SellerSettlementController::class, 'store'])->name('seller-settlements.store');
@@ -114,12 +128,20 @@ Route::middleware(['auth', 'account'])->group(function () {
         Route::middleware('permission:sales.create')->group(function () {
             Route::get('sales/create', [SaleController::class, 'create'])->name('sales.create');
             Route::post('sales', [SaleController::class, 'store'])->name('sales.store');
+            Route::get('whatsapp', [WhatsAppImportController::class, 'create'])->name('whatsapp.create');
+            Route::post('whatsapp/preview', [WhatsAppImportController::class, 'preview'])->name('whatsapp.preview');
+            Route::post('whatsapp', [WhatsAppImportController::class, 'store'])->name('whatsapp.store');
+            Route::get('whatsapp/inbox', [WhatsAppInboxController::class, 'index'])->name('whatsapp.inbox');
+            Route::get('whatsapp/inbox/{conversation}', [WhatsAppInboxController::class, 'show'])->name('whatsapp.inbox.show');
+            Route::post('whatsapp/inbox/{conversation}/import', [WhatsAppInboxController::class, 'import'])->name('whatsapp.inbox.import');
         });
 
         Route::middleware('permission:sales.export')->group(function () {
             Route::get('sales/export-labels', [SaleController::class, 'exportLabels'])->name('sales.export-labels');
             Route::post('sales/export-labels', [SaleController::class, 'exportLabels'])->name('sales.export-labels.selected')->middleware('sale.visible');
             Route::get('sales/export-report', [SaleController::class, 'exportReport'])->name('sales.export-report');
+            Route::get('sales/courier-labels', [SaleController::class, 'courierLabels'])->name('sales.courier-labels')->middleware('sale.visible');
+            Route::get('sales/{sale}/courier-label', [SaleController::class, 'courierLabel'])->name('sales.courier-label.one')->middleware('sale.visible');
         });
 
         Route::middleware(['permission:sales.edit', 'sale.visible'])->group(function () {
@@ -148,6 +170,11 @@ Route::middleware(['auth', 'account'])->group(function () {
             Route::post('sales/{sale}/void', [SaleController::class, 'void'])->name('sales.void');
         });
 
+        Route::middleware('permission:sales.create,sales.view_all')->group(function () {
+            Route::get('control', [SalesControlController::class, 'index'])->name('control.index');
+            Route::get('control/export', [SalesControlController::class, 'export'])->name('control.export');
+        });
+
         Route::middleware(['permission:sales.create,sales.view_all', 'sale.visible'])->group(function () {
             Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
             Route::get('sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
@@ -173,6 +200,7 @@ Route::middleware(['auth', 'account'])->group(function () {
             Route::get('/', [CostDashboardController::class, 'index'])->name('dashboard');
             Route::get('margins', [CostDashboardController::class, 'margins'])->name('margins');
             Route::get('sellers', [CostDashboardController::class, 'bySeller'])->name('sellers');
+            Route::get('channels', [CostDashboardController::class, 'byOrigin'])->name('channels');
             Route::get('periods', [CostDashboardController::class, 'byPeriod'])->name('periods');
         });
         Route::resource('expenses', ExpenseController::class)->except(['show'])->middleware('permission:expenses.manage');
@@ -197,6 +225,7 @@ Route::middleware(['auth', 'account'])->group(function () {
         Route::middleware('permission:pos.sell,cash.manage,cash.view_all')->group(function () {
             Route::get('seleccionar', [PosController::class, 'selectStore'])->name('select');
             Route::post('seleccionar', [PosController::class, 'rememberStore'])->name('select.store');
+            Route::view('impresion-directa', 'store.print-help')->name('print-help');
         });
 
         Route::get('ventas/{sale}/ticket', [PosController::class, 'ticket'])->name('sales.ticket')

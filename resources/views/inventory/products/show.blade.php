@@ -48,7 +48,11 @@
         </span>
         @if ($product->hasActivePromo())
             <span class="badge badge-warn" style="margin-top:.5rem">{{ $product->promoBadgeLabel() }}</span>
-            <strong style="display:block;margin-top:.35rem">Efectivo {{ money($product->effectiveSalePriceWithVat()) }} c/IVA</strong>
+            <span class="muted" style="display:block;margin-top:.35rem;font-size:.85rem">
+                HUB {{ money($product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_STORE)) }}
+                · Envíos {{ money($product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_SHIPPING)) }}
+                · Web {{ money($product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_WEB)) }}
+            </span>
         @endif
     </div>
     <div class="card">
@@ -144,6 +148,64 @@
             <p class="muted">Sin proveedores asociados.</p>
         @endif
     </div>
+</div>
+
+<div class="card" style="margin-bottom:1rem">
+    <h2 style="margin-top:0;font-size:1.1rem">Códigos de barras</h2>
+    <p class="muted" style="margin-top:0">
+        El POS reconoce el código interno <strong>{{ $product->code }}</strong> (etiquetas ROLO) y estos códigos de proveedor.
+        También se agregan solos al escanear un código nuevo en la entrada de stock.
+    </p>
+    @if ($product->barcodes->isNotEmpty())
+        <table style="margin-bottom:.75rem">
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Proveedor</th>
+                    <th>Agregado</th>
+                    @can('inventory.manage')<th></th>@endcan
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($product->barcodes as $barcode)
+                    <tr>
+                        <td><code>{{ $barcode->code }}</code></td>
+                        <td>{{ $barcode->supplier?->name ?: '—' }}</td>
+                        <td>{{ $barcode->created_at?->format('d/m/Y') }}</td>
+                        @can('inventory.manage')
+                            <td style="text-align:right">
+                                <form method="POST" action="{{ route('inventory.products.barcodes.destroy', [$product, $barcode]) }}" onsubmit="return confirm('¿Quitar este código? El POS dejará de reconocerlo.')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button class="btn btn-secondary" type="submit" style="padding:.3rem .6rem">Quitar</button>
+                                </form>
+                            </td>
+                        @endcan
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @else
+        <p class="muted">Sin códigos de proveedor.</p>
+    @endif
+    @can('inventory.manage')
+        <form method="POST" action="{{ route('inventory.products.barcodes.store', $product) }}" style="display:flex;gap:.5rem;align-items:end;flex-wrap:wrap">
+            @csrf
+            <div class="field" style="margin:0;flex:1;min-width:200px">
+                <label for="new_barcode">Agregar código</label>
+                <input id="new_barcode" type="text" name="code" value="{{ old('code') }}" placeholder="Escanea o escribe" autocomplete="off" required>
+            </div>
+            <div class="field" style="margin:0;min-width:200px">
+                <label for="new_barcode_supplier">Proveedor</label>
+                <select id="new_barcode_supplier" name="supplier_id" data-no-search>
+                    <option value="">—</option>
+                    @foreach ($product->productSuppliers as $row)
+                        <option value="{{ $row->supplier_id }}" @selected($row->is_preferred)>{{ $row->supplier?->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button class="btn" type="submit">Agregar</button>
+        </form>    @endcan
 </div>
 
 <div class="card">

@@ -66,7 +66,12 @@
             <p>Costo devoluciones: {{ money($settlement->returns_cost_total) }}</p>
             @if ($settlement->seller_type === 'internal')
                 <p>Salario: {{ money($settlement->salary_amount) }}</p>
-                <p>Comisión {{ number_format((float) $settlement->commission_percent, 2) }}%: {{ money($settlement->commission_amount) }}</p>
+            @endif
+            @if ($settlement->hasCommission())
+                <p>Comisión ({{ $settlement->commissionLabel() }}): <strong>{{ money($settlement->commission_amount) }}</strong></p>
+                @if ($settlement->expense)
+                    <p class="muted">Registrada como gasto {{ $settlement->expense->reference }} · {{ $settlement->expense->expense_date?->format('d/m/Y') }}</p>
+                @endif
             @endif
             <p>Método efectivo: {{ $settlement->payment_method ?: '—' }}</p>
         </div>

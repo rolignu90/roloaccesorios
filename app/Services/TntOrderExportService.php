@@ -186,9 +186,14 @@ class TntOrderExportService
             'observaciones' => $observations !== '' ? $observations : null,
             'monto_cod' => round($sale->sistrackCollectAmount(), 2),
             'id_comercio' => $sale->number,
-            'tipo_envio' => (string) config('tnt.default_shipping_type', 'puerta a puerta'),
-            'agencia_origen' => null,
-            'agencia_destino' => null,
+            'tipo_envio' => \App\Support\TntAgencies::EXCEL_TYPE_LABELS[$sale->tntDeliveryType()]
+                ?? (string) config('tnt.default_shipping_type', 'puerta a puerta'),
+            'agencia_origen' => $sale->isAgencyToAgency()
+                ? \App\Support\TntAgencies::name((int) ($sale->tnt_origin_agency_id ?: config('tnt.default_origin_agency_id')))
+                : null,
+            'agencia_destino' => $sale->isAgencyToAgency()
+                ? \App\Support\TntAgencies::name((int) $sale->tnt_destination_agency_id)
+                : null,
             'lugar_encuentro' => null,
         ];
     }

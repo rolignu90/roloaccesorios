@@ -25,7 +25,16 @@ class StoreLogisticsShipmentRequest extends FormRequest
             'shipping_carrier_id' => ['nullable', 'integer', 'exists:shipping_carriers,id'],
             'shipped_at' => ['nullable', 'date'],
             'recipient_name' => ['required', 'string', 'max:255'],
-            'recipient_phone' => ['nullable', 'string', 'max:50'],
+            'recipient_phone' => [
+                'required',
+                'string',
+                'max:50',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (strlen(preg_replace('/\D+/', '', (string) $value)) < 8) {
+                        $fail('El teléfono debe tener al menos 8 dígitos.');
+                    }
+                },
+            ],
             'recipient_email' => ['nullable', 'email', 'max:255'],
             'recipient_address' => ['required', 'string', 'max:500'],
             'department' => ['required', 'string', Rule::in(ElSalvadorGeo::departmentNames())],
@@ -42,10 +51,18 @@ class StoreLogisticsShipmentRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'recipient_phone.required' => 'El teléfono del destinatario es obligatorio.',
+        ];
+    }
+
     protected function prepareForValidation(): void
     {
         $this->merge([
             'send_to_sistrack' => $this->boolean('send_to_sistrack'),
+            'recipient_phone' => trim((string) $this->input('recipient_phone')) ?: null,
         ]);
     }
 }

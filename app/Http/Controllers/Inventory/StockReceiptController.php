@@ -7,7 +7,9 @@ use App\Http\Requests\Inventory\StoreStockReceiptRequest;
 use App\Http\Requests\Inventory\UpdateStockReceiptRequest;
 use App\Models\InventoryLot;
 use App\Models\Product;
+use App\Models\ProductBarcode;
 use App\Services\FifoInventoryService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -50,7 +52,7 @@ class StockReceiptController extends Controller
     {
         $products = Product::query()
             ->where('is_active', true)
-            ->with(['productSuppliers.supplier'])
+            ->with(['productSuppliers.supplier', 'barcodes:id,product_id,supplier_id,code'])
             ->orderBy('name')
             ->get();
 
@@ -69,6 +71,7 @@ class StockReceiptController extends Controller
         if ($covered > 0) {
             $msg .= " Cubrió {$covered} unidad(es) on demand.";
         }
+        $msg .= $this->linkBarcode($request, $lot);
 
         return redirect()
             ->route('inventory.stock.index')
@@ -77,7 +80,7 @@ class StockReceiptController extends Controller
 
     public function edit(InventoryLot $lot): View
     {
-        $lot->load(['product.productSuppliers.supplier', 'supplier']);
+        $lot->load(['product.productSuppliers.supplier', 'product.barcodes.supplier:id,name', 'supplier']);
 
         return view('inventory.stock.edit', [
             'lot' => $lot,
@@ -90,14 +93,60 @@ class StockReceiptController extends Controller
     public function update(UpdateStockReceiptRequest $request, InventoryLot $lot): RedirectResponse
     {
         try {
-            $this->fifo->correctLot($lot, $request->validated());
+            $lot = $this->fifo->correctLot($lot, $request->validated());
         } catch (Throwable $e) {
             return back()->withInput()->withErrors(['lot' => $e->getMessage()]);
         }
 
         return redirect()
             ->route('inventory.stock.index')
-            ->with('success', "Entrada {$lot->lot_number} rectificada.");
+            ->with('success', "Entrada {$lot->lot_number} rectificada.".$this->linkBarcode($request, $lot));
+    }
+
+    public function storeBarcode(Request $request, InventoryLot $lot): JsonResponse
+    {
+        $code = ProductBarcode::normalize($request->input('barcode'));
+        if ($code === '' || strlen($code) > 64) {
+            return response()->json(['ok' => false, 'message' => 'Código inválido.'], 422);
+        }
+
+        if ($conflict = ProductBarcode::conflictFor($code, (int) $lot->product_id)) {
+            return response()->json(['ok' => false, 'message' => $conflict], 422);
+        }
+
+        $request->merge(['barcode' => $code]);
+        $created = $this->linkBarcode($request, $lot) !== '';
+        $lot->load('supplier:id,name');
+
+        return response()->json([
+            'ok' => true,
+            'created' => $created,
+            'code' => $code,
+            'supplier' => $lot->supplier?->name,
+            'message' => $created
+                ? "Código {$code} vinculado. El POS ya lo reconoce."
+                : "El código {$code} ya estaba vinculado a este producto.",
+        ]);
+    }
+
+    private function linkBarcode(Request $request, InventoryLot $lot): string
+    {
+        if (! $request->filled('barcode')) {
+            return '';
+        }
+
+        $barcode = ProductBarcode::query()->firstOrCreate(
+            ['code' => $request->input('barcode')],
+            [
+                'product_id' => $lot->product_id,
+                'supplier_id' => $lot->supplier_id,
+                'created_by_user_id' => $request->user()?->id,
+            ],
+        );
+
+        return $barcode->wasRecentlyCreated
+            ? " Código de barras {$barcode->code} guardado: el POS ya lo reconoce."
+            : '';
     }
 
     public function destroy(Request $request, InventoryLot $lot): RedirectResponse

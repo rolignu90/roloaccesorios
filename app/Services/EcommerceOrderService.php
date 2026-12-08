@@ -265,7 +265,7 @@ class EcommerceOrderService
                 ]);
             }
 
-            $unitWithVat = $product->effectiveSalePriceWithVat();
+            $unitWithVat = $product->effectiveSalePriceWithVat(Product::PROMO_CHANNEL_WEB);
 
             $items[] = [
                 'product_id' => $product->id,

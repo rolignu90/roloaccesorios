@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateAgentApi;
 use App\Http\Middleware\AuthenticateEcommerceApi;
 use App\Http\Middleware\EnsureAccountReady;
 use App\Http\Middleware\EnsurePermission;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => EnsurePermission::class,
             'sale.visible' => EnsureSaleVisible::class,
             'ecommerce.api' => AuthenticateEcommerceApi::class,
+            'agent.api' => AuthenticateAgentApi::class,
         ]);
 
         $middleware->redirectGuestsTo('/login');

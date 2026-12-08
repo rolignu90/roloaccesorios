@@ -11,4 +11,5 @@ Artisan::command('inspire', function () {
 Schedule::command('sistrack:sync-statuses')
     ->dailyAt('08:00')
     ->timezone('America/El_Salvador')
-    ->withoutOverlapping();
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('sistrack.enabled'));

@@ -22,8 +22,10 @@ class AccountingController extends Controller
         $balances = $this->accounting->balances($from, $to);
         $byCustomer = $this->accounting->balancesByCustomer($from, $to, 25);
         $bySeller = $this->accounting->balancesBySeller($from, $to, 25);
+        $byOrigin = $this->accounting->balancesByOrigin($from, $to);
+        $storePayments = $this->accounting->storePaymentMethods($from, $to);
 
-        return view('accounting.dashboard', compact('balances', 'byCustomer', 'bySeller', 'from', 'to'));
+        return view('accounting.dashboard', compact('balances', 'byCustomer', 'bySeller', 'byOrigin', 'storePayments', 'from', 'to'));
     }
 
     public function statements(Request $request): View

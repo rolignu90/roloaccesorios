@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\CustomerProductPriceTier;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Support\PhoneNumbers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,8 @@ class CustomerController extends Controller
     {
         $data = $request->validated();
         unset($data['code']);
+        $data['phone'] = PhoneNumbers::combine($data['phone'] ?? null, $data['phone_secondary'] ?? null);
+        unset($data['phone_secondary']);
 
         Customer::createWithNextCode($data);
 
@@ -151,7 +154,10 @@ class CustomerController extends Controller
 
     public function update(UpdateCustomerRequest $request, Customer $customer): RedirectResponse
     {
-        $customer->update($request->validated());
+        $data = $request->validated();
+        $data['phone'] = PhoneNumbers::combine($data['phone'] ?? null, $data['phone_secondary'] ?? null);
+        unset($data['phone_secondary']);
+        $customer->update($data);
 
         return redirect()
             ->route('sales.customers.index')

@@ -43,6 +43,7 @@
                 <th>Tipo</th>
                 <th>Período</th>
                 <th>Ventas</th>
+                <th>Comisión</th>
                 <th>A pagar</th>
                 <th>Estado</th>
                 <th></th>
@@ -59,6 +60,7 @@
                         <span class="muted">{{ $row->period_from->format('d/m/Y') }} – {{ $row->period_to->format('d/m/Y') }}</span>
                     </td>
                     <td>{{ $row->sales_count }} / {{ $row->returns_count }} dev.</td>
+                    <td>{{ $row->hasCommission() ? money($row->commission_amount) : '—' }}</td>
                     <td><strong>{{ money($row->amount_due) }}</strong></td>
                     <td>
                         <span class="badge {{ $row->isVoided() ? 'badge-off' : 'badge-ok' }}">
@@ -68,7 +70,7 @@
                     <td><a href="{{ route('sales.seller-settlements.show', $row) }}">Ver</a></td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="muted">Aún no hay liquidaciones.</td></tr>
+                <tr><td colspan="9" class="muted">Aún no hay liquidaciones.</td></tr>
             @endforelse
         </tbody>
     </table>

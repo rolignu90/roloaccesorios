@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Costs;
 use App\Http\Controllers\Controller;
 use App\Models\Seller;
 use App\Services\CostReportService;
+use App\Services\SaleOriginBucketService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CostDashboardController extends Controller
 {
-    public function __construct(private CostReportService $reports) {}
+    public function __construct(
+        private CostReportService $reports,
+        private SaleOriginBucketService $origins,
+    ) {}
 
     public function index(Request $request): View
     {
@@ -26,12 +30,14 @@ class CostDashboardController extends Controller
         $salesMargins = $this->reports->marginsBySale($from, $to)->take(15);
         $productMargins = $this->reports->marginsByProduct($from, $to)->take(15);
         $returns = $this->reports->returnsInPeriod($from, $to)->take(20);
+        $byOrigin = $this->reports->salesByOrigin($from, $to);
 
         return view('costs.dashboard.index', compact(
             'summary',
             'salesMargins',
             'productMargins',
             'returns',
+            'byOrigin',
             'from',
             'to'
         ));
@@ -87,6 +93,65 @@ class CostDashboardController extends Controller
             'from',
             'to',
             'sellerId',
+        ));
+    }
+
+    public function byOrigin(Request $request): View
+    {
+        $from = $request->filled('from')
+            ? Carbon::parse($request->string('from'))->startOfDay()
+            : now()->startOfMonth();
+        $to = $request->filled('to')
+            ? Carbon::parse($request->string('to'))->endOfDay()
+            : now()->endOfDay();
+
+        $originKey = $request->filled('origin') ? $request->string('origin')->toString() : null;
+        $validKeys = array_keys($this->origins->labels());
+        if ($originKey && ! in_array($originKey, $validKeys, true)) {
+            $originKey = null;
+        }
+
+        $byOrigin = $this->reports->salesByOrigin($from, $to);
+        $sales = $this->reports->salesForOriginReport($from, $to, $originKey);
+        $originLabels = $this->origins->labels();
+
+        $totals = (object) [
+            'sales_count' => (int) $byOrigin->sum('sales_count'),
+            'sales_total' => round((float) $byOrigin->sum('sales_total'), 2),
+            'sales_total_with_vat' => round((float) $byOrigin->sum('sales_total_with_vat'), 2),
+            'shipping_charged' => round((float) $byOrigin->sum('shipping_charged'), 2),
+            'carrier_cost_total' => round((float) $byOrigin->sum('carrier_cost_total'), 2),
+            'shipping_net' => round((float) $byOrigin->sum('shipping_net'), 2),
+            'cogs_total' => round((float) $byOrigin->sum('cogs_total'), 2),
+            'gross_margin_with_vat' => round((float) $byOrigin->sum('gross_margin_with_vat'), 2),
+            'real_margin_with_vat' => round((float) $byOrigin->sum('real_margin_with_vat'), 2),
+        ];
+
+        if ($originKey) {
+            $filtered = $byOrigin->firstWhere('origin_key', $originKey);
+            if ($filtered) {
+                $totals = (object) [
+                    'sales_count' => (int) $filtered->sales_count,
+                    'sales_total' => (float) $filtered->sales_total,
+                    'sales_total_with_vat' => (float) $filtered->sales_total_with_vat,
+                    'shipping_charged' => (float) $filtered->shipping_charged,
+                    'carrier_cost_total' => (float) $filtered->carrier_cost_total,
+                    'shipping_net' => (float) $filtered->shipping_net,
+                    'cogs_total' => (float) $filtered->cogs_total,
+                    'gross_margin_with_vat' => (float) $filtered->gross_margin_with_vat,
+                    'real_margin_with_vat' => (float) $filtered->real_margin_with_vat,
+                ];
+            }
+        }
+
+        return view('costs.channels.index', compact(
+            'byOrigin',
+            'sales',
+            'totals',
+            'from',
+            'to',
+            'originKey',
+            'originLabels',
         ));
     }
 

@@ -10,7 +10,10 @@ use Illuminate\Support\Collection;
 
 class AccountingOverviewService
 {
-    public function __construct(private CostReportService $costs) {}
+    public function __construct(
+        private CostReportService $costs,
+        private SaleOriginBucketService $origins,
+    ) {}
 
     /**
      * Balances operativos del período a partir de ventas (por estado).
@@ -106,6 +109,113 @@ class AccountingOverviewService
     public function balancesBySeller(?Carbon $from = null, ?Carbon $to = null, ?int $limit = 50): Collection
     {
         return $this->balancesByParty('seller', $from, $to, $limit);
+    }
+
+    /**
+     * Métodos de pago en ventas de tienda (POS) del período, en total y por tienda.
+     *
+     * @return array{overall: array<string, mixed>, stores: list<array<string, mixed>>}
+     */
+    public function storePaymentMethods(?Carbon $from = null, ?Carbon $to = null): array
+    {
+        $from = ($from ?? now()->startOfMonth())->copy()->startOfDay();
+        $to = ($to ?? now())->copy()->endOfDay();
+
+        $sales = Sale::query()
+            ->with('store:id,name')
+            ->where('channel', Sale::CHANNEL_STORE)
+            ->whereNotIn('status', [Sale::STATUS_VOIDED, Sale::STATUS_RETURNED])
+            ->whereBetween('sold_at', [$from, $to])
+            ->get(['id', 'store_id', 'payment_method', 'total']);
+
+        $summarize = function (Collection $rows): array {
+            $count = $rows->count();
+            $amount = round((float) $rows->sum('total'), 2);
+            $labels = config('sales.payment_methods', []);
+
+            $methods = $rows->groupBy(fn (Sale $sale) => $sale->payment_method ?: 'other')
+                ->map(function (Collection $group, string $method) use ($count, $amount, $labels) {
+                    $groupAmount = round((float) $group->sum('total'), 2);
+
+                    return (object) [
+                        'method' => $method,
+                        'label' => $labels[$method] ?? ucfirst($method),
+                        'count' => $group->count(),
+                        'amount' => $groupAmount,
+                        'count_percent' => $count > 0 ? round($group->count() / $count * 100, 1) : 0.0,
+                        'amount_percent' => $amount > 0 ? round($groupAmount / $amount * 100, 1) : 0.0,
+                        'average_ticket' => round($groupAmount / max(1, $group->count()), 2),
+                    ];
+                })
+                ->sortByDesc('count')
+                ->values();
+
+            return [
+                'count' => $count,
+                'amount' => $amount,
+                'average_ticket' => round($amount / max(1, $count), 2),
+                'methods' => $methods,
+            ];
+        };
+
+        $stores = $sales->groupBy('store_id')
+            ->map(fn (Collection $rows) => ['store' => $rows->first()->store?->name ?? 'Tienda'] + $summarize($rows))
+            ->sortByDesc('amount')
+            ->values()
+            ->all();
+
+        return [
+            'overall' => $summarize($sales),
+            'stores' => $stores,
+        ];
+    }
+
+    /**
+     * Saldos agregados por origen de venta (periodo). Buckets mutuamente excluyentes.
+     *
+     * @return Collection<int, object>
+     */
+    public function balancesByOrigin(?Carbon $from = null, ?Carbon $to = null): Collection
+    {
+        $from = ($from ?? now()->startOfMonth())->copy()->startOfDay();
+        $to = ($to ?? now())->copy()->endOfDay();
+
+        $sales = Sale::query()
+            ->where('status', '!=', Sale::STATUS_VOIDED)
+            ->whereBetween('sold_at', [$from, $to])
+            ->get([
+                'id',
+                'status',
+                'total',
+                'channel',
+                'seller_id',
+                'store_id',
+                'shipping_carrier_id',
+                'has_shipping',
+            ]);
+
+        $grouped = $sales->groupBy(fn (Sale $sale) => $this->origins->assign($sale));
+
+        return $this->origins->emptyRows()->map(function (object $empty) use ($grouped) {
+            /** @var Collection<int, Sale> $rows */
+            $rows = $grouped->get($empty->origin_key, collect());
+            $open = $rows->whereIn('status', [Sale::STATUS_CONFIRMED, Sale::STATUS_IN_TRANSIT]);
+            $delivered = $rows->where('status', Sale::STATUS_DELIVERED);
+            $returned = $rows->where('status', Sale::STATUS_RETURNED);
+
+            return (object) [
+                'origin_key' => $empty->origin_key,
+                'origin_label' => $empty->origin_label,
+                'sales_count' => $rows->count(),
+                'open_count' => $open->count(),
+                'open_total' => round((float) $open->sum('total'), 2),
+                'delivered_count' => $delivered->count(),
+                'delivered_total' => round((float) $delivered->sum('total'), 2),
+                'returned_count' => $returned->count(),
+                'returned_total' => round((float) $returned->sum('total'), 2),
+                'activity_total' => round((float) $rows->sum('total'), 2),
+            ];
+        })->values();
     }
 
     /**

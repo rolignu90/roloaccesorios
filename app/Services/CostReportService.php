@@ -11,6 +11,8 @@ use Illuminate\Support\Collection;
 
 class CostReportService
 {
+    public function __construct(private SaleOriginBucketService $origins) {}
+
     public function summary(?Carbon $from = null, ?Carbon $to = null): array
     {
         $from = ($from ?? now()->startOfMonth())->copy()->startOfDay();
@@ -382,6 +384,122 @@ class CostReportService
             ->when($sellerId, fn ($query) => $query->where('seller_id', $sellerId))
             ->orderByDesc('sold_at')
             ->get();
+    }
+
+    /**
+     * Resumen de ventas confirmadas agrupadas por origen (buckets mutuamente excluyentes).
+     *
+     * @return Collection<int, object{
+     *     origin_key: string,
+     *     origin_label: string,
+     *     sales_count: int,
+     *     sales_total: float,
+     *     sales_total_with_vat: float,
+     *     shipping_charged: float,
+     *     carrier_cost_total: float,
+     *     shipping_net: float,
+     *     cogs_total: float,
+     *     gross_margin_with_vat: float,
+     *     real_margin_with_vat: float,
+     *     real_margin_percent_with_vat: float
+     * }>
+     */
+    public function salesByOrigin(?Carbon $from = null, ?Carbon $to = null, ?string $originKey = null): Collection
+    {
+        $from = ($from ?? now()->startOfMonth())->copy()->startOfDay();
+        $to = ($to ?? now())->copy()->endOfDay();
+
+        $sales = Sale::query()
+            ->revenue()
+            ->whereBetween('sold_at', [$from, $to])
+            ->get([
+                'id',
+                'channel',
+                'seller_id',
+                'store_id',
+                'shipping_carrier_id',
+                'has_shipping',
+                'taxable_base',
+                'vat_amount',
+                'shipping_amount',
+                'cogs_total',
+                'carrier_shipping_cost',
+                'carrier_commission_amount',
+                'total',
+            ]);
+
+        $grouped = $sales->groupBy(fn (Sale $sale) => $this->origins->assign($sale));
+
+        $rows = $this->origins->emptyRows()->map(function (object $empty) use ($grouped) {
+            /** @var Collection<int, Sale> $group */
+            $group = $grouped->get($empty->origin_key, collect());
+
+            if ($group->isEmpty()) {
+                return $empty;
+            }
+
+            $salesTotal = round((float) $group->sum('taxable_base'), 2);
+            $salesTotalWithVat = round((float) $group->sum(fn (Sale $sale) => $sale->productsTotalWithVat()), 2);
+            $shippingCharged = round((float) $group->sum('shipping_amount'), 2);
+            $carrierCostTotal = round((float) $group->sum(fn (Sale $sale) => $sale->carrierCostTotal()), 2);
+            $shippingNet = round($shippingCharged - $carrierCostTotal, 2);
+            $cogsTotal = round((float) $group->sum('cogs_total'), 2);
+            $grossMarginWithVat = round($salesTotalWithVat - $cogsTotal, 2);
+            $realMarginWithVat = round((float) $group->sum(fn (Sale $sale) => $sale->realMarginWithVat()), 2);
+            $denominator = $salesTotalWithVat + $shippingCharged;
+
+            return (object) [
+                'origin_key' => $empty->origin_key,
+                'origin_label' => $empty->origin_label,
+                'sales_count' => $group->count(),
+                'sales_total' => $salesTotal,
+                'sales_total_with_vat' => $salesTotalWithVat,
+                'shipping_charged' => $shippingCharged,
+                'carrier_cost_total' => $carrierCostTotal,
+                'shipping_net' => $shippingNet,
+                'cogs_total' => $cogsTotal,
+                'gross_margin_with_vat' => $grossMarginWithVat,
+                'real_margin_with_vat' => $realMarginWithVat,
+                'real_margin_percent_with_vat' => $denominator > 0
+                    ? round(($realMarginWithVat / $denominator) * 100, 2)
+                    : 0.0,
+            ];
+        });
+
+        if ($originKey) {
+            return $rows->where('origin_key', $originKey)->values();
+        }
+
+        return $rows->values();
+    }
+
+    /**
+     * Ventas individuales para el detalle del reporte por origen.
+     */
+    public function salesForOriginReport(?Carbon $from = null, ?Carbon $to = null, ?string $originKey = null): Collection
+    {
+        $from = ($from ?? now()->startOfMonth())->copy()->startOfDay();
+        $to = ($to ?? now())->copy()->endOfDay();
+
+        $sales = Sale::query()
+            ->with(['customer', 'seller', 'store'])
+            ->revenue()
+            ->whereBetween('sold_at', [$from, $to])
+            ->orderByDesc('sold_at')
+            ->get()
+            ->each(function (Sale $sale) {
+                $key = $this->origins->assign($sale);
+                $sale->setAttribute('origin_key', $key);
+                $sale->setAttribute('origin_label', $this->origins->labelFor($key));
+            });
+
+        if (! $originKey) {
+            return $sales;
+        }
+
+        return $sales
+            ->filter(fn (Sale $sale) => $sale->getAttribute('origin_key') === $originKey)
+            ->values();
     }
 
     /**

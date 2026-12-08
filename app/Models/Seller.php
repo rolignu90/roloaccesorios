@@ -20,6 +20,15 @@ class Seller extends Model
         self::TYPE_INTERNAL => 'Interno',
     ];
 
+    public const COMMISSION_PERCENT = 'percent';
+
+    public const COMMISSION_PER_SALE = 'per_sale';
+
+    public const COMMISSION_TYPES = [
+        self::COMMISSION_PERCENT => '% del total de cada venta',
+        self::COMMISSION_PER_SALE => 'Monto fijo por cada venta',
+    ];
+
     protected $fillable = [
         'code',
         'sale_prefix',
@@ -31,6 +40,9 @@ class Seller extends Model
         'type',
         'salary_amount',
         'commission_percent',
+        'commission_enabled',
+        'commission_type',
+        'commission_value',
         'customer_id',
     ];
 
@@ -40,7 +52,40 @@ class Seller extends Model
             'is_active' => 'boolean',
             'salary_amount' => 'decimal:2',
             'commission_percent' => 'decimal:2',
+            'commission_enabled' => 'boolean',
+            'commission_value' => 'decimal:2',
         ];
+    }
+
+    public function hasCommission(): bool
+    {
+        return $this->commission_enabled && (float) $this->commission_value > 0;
+    }
+
+    /**
+     * @return array{base: float, amount: float}
+     */
+    public static function calculateCommission(string $type, float $value, int $salesCount, float $salesTotal): array
+    {
+        if ($type === self::COMMISSION_PER_SALE) {
+            return ['base' => (float) $salesCount, 'amount' => round($salesCount * $value, 2)];
+        }
+
+        return ['base' => round($salesTotal, 2), 'amount' => round($salesTotal * ($value / 100), 2)];
+    }
+
+    public static function commissionLabel(?string $type, $value): string
+    {
+        if ($type === self::COMMISSION_PER_SALE) {
+            return money($value).' por venta';
+        }
+
+        return number_format((float) $value, 2).'% del total';
+    }
+
+    public function commissionSummary(): string
+    {
+        return $this->hasCommission() ? self::commissionLabel($this->commission_type, $this->commission_value) : 'Sin comisión';
     }
 
     public function sales(): HasMany

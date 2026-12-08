@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ShippingCarrier;
+use App\Support\PhoneNumbers;
 use Carbon\Carbon;
 use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Http\Client\PendingRequest;
@@ -32,9 +33,33 @@ class SistrackClient
 
     private int $senderId = 67306;
 
+    /** Si el courier ya migró a T&T (Facilito ERP), todas las llamadas se delegan aquí. */
+    private ?TntClient $tnt = null;
+
+    public const PROVIDER_SISTRACK = 'sistrack';
+
+    public const PROVIDER_TNT = 'tnt';
+
     public function __construct()
     {
         $this->cookies = new CookieJar;
+    }
+
+    public static function providerForUrl(?string $baseUrl): string
+    {
+        $host = (string) parse_url((string) $baseUrl, PHP_URL_HOST);
+
+        return str_ends_with(Str::lower($host), 'facilitoerp.com') ? self::PROVIDER_TNT : self::PROVIDER_SISTRACK;
+    }
+
+    public function provider(): string
+    {
+        return $this->tnt ? self::PROVIDER_TNT : self::PROVIDER_SISTRACK;
+    }
+
+    public function isTnt(): bool
+    {
+        return $this->tnt !== null;
     }
 
     public function useCarrier(ShippingCarrier $carrier): self
@@ -64,6 +89,9 @@ class SistrackClient
         $this->authenticated = false;
         $this->xsrfToken = null;
         $this->cookies = new CookieJar;
+        $this->tnt = self::providerForUrl($this->baseUrl) === self::PROVIDER_TNT
+            ? new TntClient($this->baseUrl, $email, $password)
+            : null;
 
         return $this;
     }
@@ -88,6 +116,13 @@ class SistrackClient
     public function login(): void
     {
         $this->ensureConfigured();
+
+        if ($this->tnt) {
+            $this->tnt->login();
+            $this->authenticated = true;
+
+            return;
+        }
 
         $loginPage = $this->http()
             ->get($this->baseUrl().'/admin/login');
@@ -173,6 +208,10 @@ class SistrackClient
      */
     public function searchOrders(string $term, int $perPage = 25): array
     {
+        if ($this->tnt) {
+            return $this->tnt->searchOrders($term, $perPage);
+        }
+
         $response = $this->novaGet('/nova-api/orders', [
             'search' => $term,
             'perPage' => $perPage,
@@ -217,6 +256,10 @@ class SistrackClient
      */
     public function findOrdersByCommerceId(string $commerceId): array
     {
+        if ($this->tnt) {
+            return $this->tnt->findOrdersByCommerceId($commerceId);
+        }
+
         $commerceId = trim($commerceId);
         if ($commerceId === '') {
             return [];
@@ -403,6 +446,10 @@ class SistrackClient
      */
     public function createRecipient(array $payload): array
     {
+        if ($this->tnt) {
+            return $this->tnt->createRecipient($payload);
+        }
+
         $response = $this->novaPost('/nova-api/recipients', $payload);
         if (! $response->successful()) {
             throw new RuntimeException($this->formatNovaError('No se pudo crear destinatario', $response));
@@ -433,6 +480,10 @@ class SistrackClient
      */
     public function updateRecipient(string $id, array $payload): array
     {
+        if ($this->tnt) {
+            return $this->tnt->updateRecipient($id, $payload);
+        }
+
         $response = $this->novaPut('/nova-api/recipients/'.$id, $payload);
         if (! $response->successful()) {
             // Algunas instalaciones Nova aceptan POST a update; reintentar no — fallar claro.
@@ -444,7 +495,11 @@ class SistrackClient
 
     public function searchRecipientId(?string $search, ?string $name = null, ?string $phone = null): ?string
     {
-        $term = $search ?: ($phone ?: $name);
+        if ($this->tnt) {
+            return $this->tnt->searchRecipientId($search, $name, $phone);
+        }
+
+        $term = PhoneNumbers::primary($search) ?: ($search ?: ($phone ?: $name));
         if (! filled($term)) {
             return null;
         }
@@ -458,8 +513,7 @@ class SistrackClient
             return null;
         }
 
-        $normalizePhone = fn (?string $value) => preg_replace('/\D+/', '', (string) $value) ?: null;
-        $wantPhone = $normalizePhone($phone);
+        $wantPhone = PhoneNumbers::primary($phone);
         $wantName = $name ? Str::lower(trim($name)) : null;
 
         foreach ($response->json('resources') ?? [] as $resource) {
@@ -469,7 +523,7 @@ class SistrackClient
                 $fields[$field['attribute'] ?? ''] = $field['value'] ?? null;
             }
 
-            $resourcePhone = $normalizePhone($fields['phone'] ?? null);
+            $resourcePhone = PhoneNumbers::primary($fields['phone'] ?? null);
             $resourceName = isset($fields['name']) ? Str::lower(trim((string) $fields['name'])) : null;
 
             if ($wantPhone && $resourcePhone && $wantPhone === $resourcePhone) {
@@ -488,6 +542,10 @@ class SistrackClient
      */
     public function getOrder(int|string $id): array
     {
+        if ($this->tnt) {
+            return $this->tnt->getOrder($id);
+        }
+
         $response = $this->novaGet('/nova-api/orders/'.$id);
         if (! $response->successful()) {
             throw new RuntimeException('No se pudo leer la orden Sistrack #'.$id.' (HTTP '.$response->status().').');
@@ -529,6 +587,10 @@ class SistrackClient
      */
     public function createOrder(array $payload): array
     {
+        if ($this->tnt) {
+            return $this->tnt->createOrder($payload);
+        }
+
         $response = $this->novaPost('/nova-api/orders', $payload);
         if (! $response->successful()) {
             throw new RuntimeException($this->formatNovaError('No se pudo crear la orden en Sistrack', $response));
@@ -558,6 +620,10 @@ class SistrackClient
      */
     public function updateOrder(int|string $id, array $overrides): array
     {
+        if ($this->tnt) {
+            return $this->tnt->updateOrder($id, $overrides);
+        }
+
         $current = $this->novaGet('/nova-api/orders/'.$id.'/update-fields', ['editing' => 'true', 'editMode' => 'update']);
         if (! $current->successful()) {
             throw new RuntimeException('No se pudo leer la orden Sistrack #'.$id.' para editar (HTTP '.$current->status().').');
@@ -620,6 +686,20 @@ class SistrackClient
      *
      * @param  list<int|string>  $orderIds  IDs internos de Sistrack (sistrack_external_id)
      */
+    /**
+     * PDF de etiquetas (solo T&T).
+     *
+     * @param  list<int|string>  $orderIds
+     */
+    public function labelsPdf(array $orderIds, string $size = self::LABEL_DEFAULT_SIZE): string
+    {
+        if (! $this->tnt) {
+            throw new RuntimeException('Las etiquetas en PDF solo están disponibles para T&T.');
+        }
+
+        return $this->tnt->labelsPdf($orderIds, $size);
+    }
+
     public function labelsHtml(array $orderIds, string $size = self::LABEL_DEFAULT_SIZE): string
     {
         $orderIds = array_values(array_unique(array_filter(array_map('strval', $orderIds))));
@@ -664,6 +744,10 @@ class SistrackClient
      */
     public function departmentCityMap(): array
     {
+        if ($this->tnt) {
+            return $this->tnt->departmentCityMap();
+        }
+
         static $cache = null;
         if ($cache !== null) {
             return $cache;

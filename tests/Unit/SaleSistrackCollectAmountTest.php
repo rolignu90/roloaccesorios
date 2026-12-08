@@ -29,16 +29,25 @@ class SaleSistrackCollectAmountTest extends TestCase
         $this->assertSame(42.5, $sale->sistrackCollectAmount());
     }
 
-    public function test_card_and_credit_still_collect_sale_total(): void
+    public function test_card_collects_zero_like_transfer(): void
     {
-        foreach (['card', 'credit'] as $method) {
-            $sale = new Sale([
-                'payment_method' => $method,
-                'total' => 18.99,
-            ]);
+        $sale = new Sale([
+            'payment_method' => 'card',
+            'total' => 18.99,
+        ]);
 
-            $this->assertFalse($sale->isPaidBeforeShipping());
-            $this->assertSame(18.99, $sale->sistrackCollectAmount());
-        }
+        $this->assertTrue($sale->isPaidBeforeShipping());
+        $this->assertSame(0.0, $sale->sistrackCollectAmount());
+    }
+
+    public function test_credit_still_collects_sale_total(): void
+    {
+        $sale = new Sale([
+            'payment_method' => 'credit',
+            'total' => 18.99,
+        ]);
+
+        $this->assertFalse($sale->isPaidBeforeShipping());
+        $this->assertSame(18.99, $sale->sistrackCollectAmount());
     }
 }

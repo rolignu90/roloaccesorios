@@ -4,6 +4,7 @@ namespace App\Http\Requests\Inventory;
 
 use App\Models\InventoryLot;
 use App\Models\Product;
+use App\Models\ProductBarcode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -35,12 +36,14 @@ class UpdateStockReceiptRequest extends FormRequest
                 'received_at' => ['required', 'date'],
                 'invoice_reference' => ['nullable', 'string', 'max:100'],
                 'notes' => ['nullable', 'string'],
+                'barcode' => ['nullable', 'string', 'max:64'],
             ];
         }
 
         return [
             'quantity_remaining' => ['required', 'integer', 'min:0'],
             'notes' => ['nullable', 'string'],
+            'barcode' => ['nullable', 'string', 'max:64'],
         ];
     }
 
@@ -64,6 +67,20 @@ class UpdateStockReceiptRequest extends FormRequest
                     $validator->errors()->add('supplier_id', 'Este producto no tiene proveedores.');
                 }
             }
+
+            if ($this->filled('barcode')) {
+                $conflict = ProductBarcode::conflictFor((string) $this->input('barcode'), (int) $lot->product_id);
+                if ($conflict) {
+                    $validator->errors()->add('barcode', $conflict);
+                }
+            }
         });
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('barcode')) {
+            $this->merge(['barcode' => ProductBarcode::normalize($this->input('barcode'))]);
+        }
     }
 }

@@ -31,7 +31,10 @@
 <div class="grid-2">
     <div class="card">
         <p><strong>Email:</strong> {{ $customer->email ?: '—' }}</p>
-        <p><strong>Teléfono:</strong> {{ $customer->phone ?: '—' }}</p>
+        <p><strong>Teléfono:</strong> {{ \App\Support\PhoneNumbers::primary($customer->phone) ?: ($customer->phone ?: '—') }}</p>
+        @if (\App\Support\PhoneNumbers::secondary($customer->phone) !== [])
+            <p><strong>Otro teléfono:</strong> {{ implode(' / ', \App\Support\PhoneNumbers::secondary($customer->phone)) }}</p>
+        @endif
         <p><strong>Dirección:</strong> {{ $customer->address ?: '—' }}</p>
         <p><strong>Municipio:</strong> {{ $customer->municipality ?: '—' }}</p>
         <p><strong>Departamento:</strong> {{ $customer->department ?: '—' }}</p>

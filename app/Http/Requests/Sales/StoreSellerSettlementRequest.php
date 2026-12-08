@@ -26,7 +26,7 @@ class StoreSellerSettlementRequest extends FormRequest
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'salary_amount' => ['nullable', 'numeric', 'min:0'],
-            'commission_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'commission_value' => ['nullable', 'numeric', 'min:0'],
             'apply_to_consignments' => ['nullable', 'numeric', 'min:0'],
             'paid_at' => ['nullable', 'date'],
             'payment_method' => ['nullable', 'string', 'max:50'],

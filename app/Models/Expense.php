@@ -12,6 +12,7 @@ class Expense extends Model
 
     protected $fillable = [
         'expense_category_id',
+        'expense_concept_id',
         'description',
         'amount',
         'expense_date',
@@ -30,5 +31,15 @@ class Expense extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(ExpenseCategory::class, 'expense_category_id');
+    }
+
+    public function concept(): BelongsTo
+    {
+        return $this->belongsTo(ExpenseConcept::class, 'expense_concept_id');
+    }
+
+    public function conceptLabel(): string
+    {
+        return $this->concept?->name ?? 'Sin concepto';
     }
 }

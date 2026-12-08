@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Etiquetas de código de barras</title>
     <style>
-        @page { size: {{ $size['width'] }}mm {{ $size['height'] }}mm; margin: 0; }
+        @page { size: {{ $size['page_width'] }}mm {{ $size['height'] }}mm; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; background: #f1f5f9; }
         .setup { max-width: 960px; margin: 1.5rem auto; background: #fff; border-radius: 12px; padding: 1.25rem 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -23,8 +23,13 @@
         .preview-title { max-width: 960px; margin: 0 auto .5rem; font-weight: 600; color: #334155; }
         .sheet { max-width: 960px; margin: 0 auto 2rem; display: flex; flex-wrap: wrap; gap: 8px; }
 
+        .row {
+            width: {{ $size['page_width'] }}mm; height: {{ $size['height'] }}mm;
+            display: flex; gap: {{ $size['gap'] }}mm; background: #fff;
+            outline: 1px solid #94a3b8;
+        }
         .label {
-            width: {{ $size['width'] }}mm; height: {{ $size['height'] }}mm;
+            width: {{ $size['width'] }}mm; height: {{ $size['height'] }}mm; flex: none;
             padding: 1.5mm 2mm; background: #fff; overflow: hidden;
             display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;
             outline: 1px dashed #cbd5e1;
@@ -41,8 +46,9 @@
             body { background: #fff; }
             .setup, .preview-title { display: none; }
             .sheet { display: block; max-width: none; margin: 0; }
-            .label { outline: 0; page-break-after: always; break-after: page; }
-            .label:last-child { page-break-after: auto; break-after: auto; }
+            .row, .label { outline: 0; }
+            .row { page-break-after: always; break-after: page; overflow: hidden; }
+            .row:last-child { page-break-after: auto; break-after: auto; }
         }
     </style>
 </head>
@@ -62,9 +68,17 @@
                 </select>
             </div>
             <button class="btn btn-secondary" type="submit">Actualizar vista</button>
-            <button class="btn" type="button" onclick="window.print()" @disabled($total === 0)>Imprimir {{ $total }} {{ $total === 1 ? 'etiqueta' : 'etiquetas' }}</button>
+            @if ($zpl)
+                <button class="btn" type="button" id="print-direct" disabled>Imprimir directo {{ $total }} {{ $total === 1 ? 'etiqueta' : 'etiquetas' }}</button>
+                <button class="btn btn-secondary" type="button" onclick="window.print()">Imprimir con diálogo</button>
+            @else
+                <button class="btn" type="button" onclick="window.print()" @disabled($total === 0)>Imprimir {{ $total }} {{ $total === 1 ? 'etiqueta' : 'etiquetas' }}</button>
+            @endif
             <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Volver a productos</a>
         </div>
+        @if ($zpl)
+            <p class="muted" id="agent-status" style="margin:0">Buscando el agente de impresión…</p>
+        @endif
 
         @if ($products->isEmpty())
             <p class="muted">No hay productos seleccionados. En el listado de productos marca los que quieras y pulsa «Imprimir etiquetas».</p>
@@ -87,34 +101,76 @@
         @if ($truncated)
             <div class="warn">Se muestran solo las primeras {{ $maxLabels }} etiquetas. Imprime en varias tandas.</div>
         @endif
-        <div class="warn">En el diálogo de impresión elige la impresora de etiquetas, tamaño de papel {{ $size['label'] }}, márgenes «Ninguno» y escala 100%.</div>
+        <div class="warn">
+            @if ($zpl)
+                «Imprimir directo» envía las etiquetas a la impresora de etiquetas sin abrir el diálogo (requiere el agente de impresión en esta computadora).
+                Si usas el diálogo:
+            @endif
+            En el diálogo de impresión elige la impresora de etiquetas, tamaño de papel
+            <strong>{{ $size['page_width'] }} × {{ $size['height'] }} mm</strong>, márgenes «Ninguno» y escala 100%.
+            @if ($size['columns'] > 1)
+                Se imprimen {{ $size['columns'] }} etiquetas por fila ({{ count($rows) }} {{ count($rows) === 1 ? 'fila' : 'filas' }}).
+            @endif
+        </div>
     </form>
 </div>
 
 @if ($total > 0)
     <div class="preview-title">Vista previa</div>
     <div class="sheet">
-        @php $printed = 0; @endphp
-        @foreach ($products as $product)
-            @php
-                $copies = (int) $quantities->get($product->id, 0);
-                $svg = \App\Support\Code128::supports($product->code) ? \App\Support\Code128::svg($product->code) : null;
-            @endphp
-            @for ($i = 0; $i < $copies && $printed < $maxLabels; $i++, $printed++)
-                <div class="label">
-                    <div class="name">{{ $product->name }}</div>
-                    <div class="bars">
-                        @if ($svg)
-                            {!! $svg !!}
-                        @else
-                            <div class="muted" style="font-size:7pt;text-align:center">Código con caracteres no válidos</div>
-                        @endif
+        @php
+            $svgs = $products->mapWithKeys(fn ($p) => [
+                $p->id => \App\Support\Code128::supports($p->code) ? \App\Support\Code128::svg($p->code) : null,
+            ]);
+        @endphp
+        @foreach ($rows as $row)
+            <div class="row">
+                @foreach ($row as $product)
+                    <div class="label">
+                        <div class="name">{{ $product->name }}</div>
+                        <div class="bars">
+                            @if ($svgs[$product->id])
+                                {!! $svgs[$product->id] !!}
+                            @else
+                                <div class="muted" style="font-size:7pt;text-align:center">Código con caracteres no válidos</div>
+                            @endif
+                        </div>
+                        <div class="code">{{ $product->code }}</div>
                     </div>
-                    <div class="code">{{ $product->code }}</div>
-                </div>
-            @endfor
+                @endforeach
+            </div>
         @endforeach
     </div>
+@endif
+
+@if ($zpl)
+    <script>
+        (() => {
+            const agentUrl = @json(rtrim($printAgentUrl, '/'));
+            const zpl = @json($zpl);
+            const button = document.getElementById('print-direct');
+            const status = document.getElementById('agent-status');
+            const setStatus = (text, color) => { status.textContent = text; status.style.color = color || ''; };
+
+            fetch(agentUrl + '/status')
+                .then(r => r.ok ? r.json() : Promise.reject())
+                .then(info => {
+                    button.disabled = false;
+                    setStatus('Agente de impresión listo · impresora ' + info.printer + '.', '#0f766e');
+                })
+                .catch(() => setStatus('Agente de impresión no encontrado en esta computadora. Usa «Imprimir con diálogo».', '#b45309'));
+
+            button.addEventListener('click', () => {
+                button.disabled = true;
+                setStatus('Enviando a la impresora…');
+                fetch(agentUrl + '/print', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: zpl })
+                    .then(r => r.json().then(data => r.ok ? data : Promise.reject(data)))
+                    .then(() => setStatus('Enviado a la impresora ✓', '#0f766e'))
+                    .catch(err => setStatus('No se pudo imprimir: ' + ((err && err.error) || 'agente sin respuesta') + '.', '#b91c1c'))
+                    .finally(() => { button.disabled = false; });
+            });
+        })();
+    </script>
 @endif
 </body>
 </html>

@@ -23,6 +23,8 @@ use App\Services\SaleLabelExportService;
 use App\Services\SaleReportExportService;
 use App\Services\SaleService;
 use App\Services\SistrackSyncService;
+use App\Services\TntOrderExportService;
+use App\Support\PhoneNumbers;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +34,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use InvalidArgumentException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -43,6 +46,7 @@ class SaleController extends Controller
         private SaleReportExportService $reportExport,
         private CustomerPricingService $customerPricing,
         private SistrackSyncService $sistrack,
+        private TntOrderExportService $tntExport,
     ) {}
 
     public function index(Request $request): View|JsonResponse
@@ -62,14 +66,7 @@ class SaleController extends Controller
             ])
             ->when($request->boolean('stuck_in_transit'), fn ($q) => $q->stuckInTransit(7))
             ->when($request->boolean('pending_sync'), fn ($q) => $q->pendingSistrackStatusSync())
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $term = $request->string('q')->toString();
-                $query->where(function ($inner) use ($term) {
-                    $inner->where('number', 'like', "%{$term}%")
-                        ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', "%{$term}%"))
-                        ->orWhereHas('seller', fn ($s) => $s->where('name', 'like', "%{$term}%"));
-                });
-            })
+            ->when($request->filled('q'), fn ($query) => $query->search($request->string('q')->toString()))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
             ->when($request->filled('seller_id'), fn ($q) => $q->where('seller_id', $request->integer('seller_id')))
             ->when(
@@ -87,6 +84,14 @@ class SaleController extends Controller
                     $query->where('has_shipping', false);
                 }
             })
+            ->when($request->filled('shipping_carrier_id'), function ($query) use ($request) {
+                $query->where('has_shipping', true)
+                    ->where('shipping_carrier_id', $request->integer('shipping_carrier_id'));
+            })
+            ->when(
+                array_key_exists($request->string('tnt_delivery_type')->toString(), \App\Support\TntAgencies::TYPE_LABELS),
+                fn ($q) => $q->where('tnt_delivery_type', $request->string('tnt_delivery_type')->toString())
+            )
             ->latest('sold_at')
             ->paginate(20)
             ->withQueryString();
@@ -109,8 +114,9 @@ class SaleController extends Controller
 
         $sellers = Seller::query()->orderBy('name')->get(['id', 'code', 'name']);
         $stores = Store::query()->orderBy('name')->get(['id', 'name']);
+        $shippingCarriers = ShippingCarrier::query()->orderBy('name')->get(['id', 'name', 'is_active']);
 
-        return view('sales.sales.index', compact('sales', 'sellers', 'stores', 'stuckCount', 'pendingSyncCount'));
+        return view('sales.sales.index', compact('sales', 'sellers', 'stores', 'shippingCarriers', 'stuckCount', 'pendingSyncCount'));
     }
 
     public function create(): View
@@ -156,7 +162,7 @@ class SaleController extends Controller
         $productPriceDefaults = $products->mapWithKeys(function (Product $product) {
             return [
                 (string) $product->id => [
-                    'sale' => $product->effectiveSalePriceWithVat(),
+                    'sale' => $product->effectiveSalePriceWithVat(Product::PROMO_CHANNEL_SHIPPING),
                     'wholesale' => $product->wholesalePriceWithVat(),
                 ],
             ];
@@ -196,6 +202,9 @@ class SaleController extends Controller
             'openSalesByPhone' => $openSales['by_phone'],
             'customerPhones' => $customerPhones,
             'customersByPhone' => $customersByPhone,
+            'tntAgencies' => \App\Support\TntAgencies::all(),
+            'tntDeliveryTypes' => \App\Support\TntAgencies::TYPE_LABELS,
+            'tntDefaultOriginAgencyId' => (int) config('tnt.default_origin_agency_id'),
         ]);
     }
 
@@ -307,12 +316,7 @@ class SaleController extends Controller
         $map = [];
 
         foreach ($customers->sortByDesc('id') as $customer) {
-            $phone = $customer->normalizedPhone();
-            if (! $phone || isset($map[$phone])) {
-                continue;
-            }
-
-            $map[$phone] = [
+            $payload = [
                 'id' => $customer->id,
                 'code' => $customer->code,
                 'name' => $customer->name,
@@ -327,6 +331,12 @@ class SaleController extends Controller
                 'postal_code' => $customer->postal_code,
                 'notes' => $customer->notes,
             ];
+
+            foreach (PhoneNumbers::tokens($customer->phone) as $phone) {
+                if (! isset($map[$phone])) {
+                    $map[$phone] = $payload;
+                }
+            }
         }
 
         return $map;
@@ -377,8 +387,8 @@ class SaleController extends Controller
                 $byCustomer[$cid]['sales'][] = $row;
             }
 
-            $phone = Customer::normalizePhone($sale->customer?->phone);
-            if (! $phone) {
+            $phones = PhoneNumbers::tokens($sale->customer?->phone);
+            if ($phones === []) {
                 continue;
             }
 
@@ -386,12 +396,14 @@ class SaleController extends Controller
                 'customer' => trim(($sale->customer?->code ? $sale->customer->code.' — ' : '').($sale->customer?->name ?? '')),
             ];
 
-            if (! isset($byPhone[$phone])) {
-                $byPhone[$phone] = ['count' => 0, 'sales' => []];
-            }
-            $byPhone[$phone]['count']++;
-            if (count($byPhone[$phone]['sales']) < 5) {
-                $byPhone[$phone]['sales'][] = $phoneRow;
+            foreach ($phones as $phone) {
+                if (! isset($byPhone[$phone])) {
+                    $byPhone[$phone] = ['count' => 0, 'sales' => []];
+                }
+                $byPhone[$phone]['count']++;
+                if (count($byPhone[$phone]['sales']) < 5) {
+                    $byPhone[$phone]['sales'][] = $phoneRow;
+                }
             }
         }
 
@@ -433,38 +445,37 @@ class SaleController extends Controller
                 $byCustomer[$cid]['last_at'] = $sale->sold_at?->format('d/m/Y');
             }
 
-            $phone = Customer::normalizePhone($sale->customer?->phone);
-            if (! $phone) {
-                continue;
-            }
-            if (! isset($byPhone[$phone])) {
-                $byPhone[$phone] = [
-                    'count' => 0,
-                    'last_number' => null,
-                    'last_at' => null,
-                    'names' => [],
-                ];
-            }
-            $byPhone[$phone]['count']++;
-            if ($byPhone[$phone]['last_number'] === null) {
-                $byPhone[$phone]['last_number'] = $sale->number;
-                $byPhone[$phone]['last_at'] = $sale->sold_at?->format('d/m/Y');
-            }
             $label = trim(($sale->customer?->code ? $sale->customer->code.' — ' : '').($sale->customer?->name ?? ''));
-            if ($label !== '' && ! in_array($label, $byPhone[$phone]['names'], true)) {
-                $byPhone[$phone]['names'][] = $label;
+            foreach (PhoneNumbers::tokens($sale->customer?->phone) as $phone) {
+                if (! isset($byPhone[$phone])) {
+                    $byPhone[$phone] = [
+                        'count' => 0,
+                        'last_number' => null,
+                        'last_at' => null,
+                        'names' => [],
+                    ];
+                }
+                $byPhone[$phone]['count']++;
+                if ($byPhone[$phone]['last_number'] === null) {
+                    $byPhone[$phone]['last_number'] = $sale->number;
+                    $byPhone[$phone]['last_at'] = $sale->sold_at?->format('d/m/Y');
+                }
+                if ($label !== '' && ! in_array($label, $byPhone[$phone]['names'], true)) {
+                    $byPhone[$phone]['names'][] = $label;
+                }
             }
         }
 
         // Incluir teléfono actual de clientes activos aunque no haya venta cargada (map ya cubre).
         foreach ($customers as $customer) {
-            $phone = $customer->normalizedPhone();
-            if (! $phone || ! isset($byPhone[$phone])) {
-                continue;
-            }
             $label = trim($customer->code.' — '.$customer->name);
-            if (! in_array($label, $byPhone[$phone]['names'], true)) {
-                $byPhone[$phone]['names'][] = $label;
+            foreach (PhoneNumbers::tokens($customer->phone) as $phone) {
+                if (! isset($byPhone[$phone])) {
+                    continue;
+                }
+                if (! in_array($label, $byPhone[$phone]['names'], true)) {
+                    $byPhone[$phone]['names'][] = $label;
+                }
             }
         }
 
@@ -489,7 +500,10 @@ class SaleController extends Controller
                             ? null
                             : ($newCustomer['document_number'] ?? null),
                         'email' => $newCustomer['email'] ?? null,
-                        'phone' => $newCustomer['phone'] ?? null,
+                        'phone' => PhoneNumbers::combine(
+                            $newCustomer['phone'] ?? null,
+                            $newCustomer['phone_secondary'] ?? null,
+                        ),
                         'address' => $newCustomer['address'] ?? null,
                         'department' => $newCustomer['department'] ?? null,
                         'municipality' => $newCustomer['municipality'] ?? null,
@@ -552,7 +566,14 @@ class SaleController extends Controller
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'sale_prefix']);
 
-        return view('sales.sales.show', compact('sale', 'products', 'sellers'));
+        return view('sales.sales.show', [
+            'sale' => $sale,
+            'products' => $products,
+            'sellers' => $sellers,
+            'tntAgencies' => \App\Support\TntAgencies::all(),
+            'tntDeliveryTypes' => \App\Support\TntAgencies::TYPE_LABELS,
+            'tntDefaultOriginAgencyId' => (int) config('tnt.default_origin_agency_id'),
+        ]);
     }
 
     public function updateCustomer(UpdateSaleCustomerRequest $request, Sale $sale): RedirectResponse
@@ -741,42 +762,87 @@ class SaleController extends Controller
         return $this->reportExport->downloadFromRequest($request);
     }
 
-    public function exportLabels(Request $request): StreamedResponse|RedirectResponse
+    public function exportLabels(Request $request): StreamedResponse|BinaryFileResponse|RedirectResponse
     {
+        $includeExported = $request->boolean('include_exported');
+
         if ($request->filled('sale_ids')) {
             $request->validate([
                 'sale_ids' => ['required', 'array', 'min:1'],
                 'sale_ids.*' => ['integer', 'exists:sales,id'],
             ]);
 
-            $rows = $this->labelExport->rowsForIds($request->input('sale_ids', []));
+            $sales = $this->tntExport->salesForIds($request->input('sale_ids', []), $includeExported);
+            $suffix = 'seleccion-'.now()->format('Y-m-d_His');
+            $emptyMessage = 'Ninguna de las ventas seleccionadas es exportable a T&T (confirmadas, con envío Express'
+                .($includeExported ? '' : ' y sin exportar antes').').';
+        } else {
+            $request->validate([
+                'date' => ['nullable', 'date'],
+            ]);
 
-            if ($rows->isEmpty()) {
-                return back()->withErrors([
-                    'export' => 'Ninguna de las ventas seleccionadas es exportable (deben estar confirmadas y con envío).',
-                ]);
-            }
+            $date = $request->filled('date')
+                ? Carbon::parse($request->string('date'))
+                : now();
 
-            return $this->labelExport->downloadCsvForIds($request->input('sale_ids', []));
+            $sales = $this->tntExport->salesForDate($date, $includeExported);
+            $suffix = $date->format('Y-m-d');
+            $emptyMessage = 'No hay ventas confirmadas con envío Express '
+                .($includeExported ? '' : 'pendientes de exportar ')
+                .'para '.$date->format('d/m/Y').'.';
         }
 
-        $request->validate([
-            'date' => ['nullable', 'date'],
-        ]);
+        if ($sales->isEmpty()) {
+            return back()->withErrors(['export' => $emptyMessage]);
+        }
 
-        $date = $request->filled('date')
-            ? Carbon::parse($request->string('date'))
-            : now();
+        $built = $this->tntExport->buildRows($sales);
+        if ($built['errors'] !== []) {
+            $shown = array_slice($built['errors'], 0, 15);
+            $extra = count($built['errors']) - count($shown);
 
-        $rows = $this->labelExport->rowsForDate($date);
-
-        if ($rows->isEmpty()) {
             return back()->withErrors([
-                'export' => 'No hay ventas confirmadas con envío para '.$date->format('d/m/Y').'.',
+                'export' => 'No se generó el Excel T&T. Corrige estas ventas (o desmárcalas) y vuelve a exportar: '
+                    .implode(' · ', $shown)
+                    .($extra > 0 ? ' · y '.$extra.' más.' : ''),
             ]);
         }
 
-        return $this->labelExport->downloadCsvForDate($date);
+        return $this->tntExport->download($sales, $built['rows'], $suffix);
+    }
+
+    public function courierLabel(Request $request, Sale $sale): \Illuminate\Http\Response|RedirectResponse
+    {
+        return $this->courierLabelResponse($request, collect([$sale]), route('sales.sales.show', $sale));
+    }
+
+    public function courierLabels(Request $request): \Illuminate\Http\Response|RedirectResponse
+    {
+        $ids = collect((array) $request->input('sale_ids', []))->map(fn ($id) => (int) $id)->filter()->unique();
+        $sales = Sale::query()->visibleTo($request->user())->whereIn('id', $ids)->orderBy('sold_at')->get();
+
+        return $this->courierLabelResponse($request, $sales, route('sales.sales.index'));
+    }
+
+    private function courierLabelResponse(Request $request, Collection $sales, string $fallbackUrl): \Illuminate\Http\Response|RedirectResponse
+    {
+        $size = (string) $request->input('size', $request->cookie('sistrack_label_size', \App\Services\SistrackClient::LABEL_DEFAULT_SIZE));
+        if (! array_key_exists($size, \App\Services\SistrackClient::LABEL_SIZES)) {
+            $size = \App\Services\SistrackClient::LABEL_DEFAULT_SIZE;
+        }
+
+        try {
+            $pdf = $this->sistrack->labelsPdf($sales, $size);
+        } catch (Throwable $e) {
+            return redirect()->to($fallbackUrl)->withErrors(['sistrack' => 'Etiqueta: '.$e->getMessage()]);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="etiquetas-tnt-'.now()->format('Ymd-His').'.pdf"',
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ])->withCookie(cookie()->forever('sistrack_label_size', $size));
     }
 
     public function sendToSistrack(Request $request, Sale $sale): RedirectResponse|JsonResponse

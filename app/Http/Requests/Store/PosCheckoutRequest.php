@@ -53,7 +53,7 @@ class PosCheckoutRequest extends FormRequest
         $listPrices = $canOverridePrice ? collect() : Product::query()
             ->whereIn('id', collect($this->input('items', []))->pluck('product_id')->filter()->map(fn ($id) => (int) $id))
             ->get()
-            ->mapWithKeys(fn (Product $product) => [$product->id => $product->effectiveSalePriceWithVat()]);
+            ->mapWithKeys(fn (Product $product) => [$product->id => $product->effectiveSalePriceWithVat(Product::PROMO_CHANNEL_STORE)]);
 
         $items = collect($this->input('items', []))
             ->map(function ($row) use ($canOverridePrice, $listPrices) {

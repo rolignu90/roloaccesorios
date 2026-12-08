@@ -32,7 +32,9 @@ class UpdateSellerRequest extends FormRequest
             'is_active' => ['sometimes', 'boolean'],
             'type' => ['required', Rule::in([Seller::TYPE_EXTERNAL, Seller::TYPE_INTERNAL])],
             'salary_amount' => ['nullable', 'numeric', 'min:0'],
-            'commission_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'commission_enabled' => ['boolean'],
+            'commission_type' => ['required', Rule::in(array_keys(Seller::COMMISSION_TYPES))],
+            'commission_value' => ['nullable', 'required_if:commission_enabled,true', 'numeric', 'min:0', Rule::when($this->input('commission_type') === Seller::COMMISSION_PERCENT, ['max:100'])],
             'customer_id' => [
                 'nullable',
                 'integer',
@@ -49,6 +51,8 @@ class UpdateSellerRequest extends FormRequest
             'sale_prefix.regex' => 'El prefijo solo puede tener letras/números y termina con guion (ej. M-).',
             'sale_prefix.unique' => 'Ese prefijo ya lo usa otro vendedor.',
             'type.required' => 'Indica si el vendedor es interno o externo.',
+            'commission_value.required_if' => 'Indica el valor de la comisión.',
+            'commission_value.max' => 'El porcentaje de comisión no puede pasar de 100.',
             'customer_id.unique' => 'Ese cliente ya está vinculado a otro vendedor.',
         ];
     }
@@ -64,7 +68,9 @@ class UpdateSellerRequest extends FormRequest
             'notes' => trim((string) $this->input('notes')) ?: null,
             'type' => $this->input('type', Seller::TYPE_EXTERNAL),
             'salary_amount' => $this->filled('salary_amount') ? $this->input('salary_amount') : null,
-            'commission_percent' => $this->filled('commission_percent') ? $this->input('commission_percent') : null,
+            'commission_enabled' => $this->boolean('commission_enabled'),
+            'commission_type' => $this->input('commission_type', Seller::COMMISSION_PERCENT),
+            'commission_value' => $this->filled('commission_value') ? $this->input('commission_value') : null,
             'customer_id' => $this->filled('customer_id') ? $this->input('customer_id') : null,
         ]);
     }

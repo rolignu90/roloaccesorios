@@ -33,7 +33,7 @@ class CustomerPricingService
             return $wholesale;
         }
 
-        return $product->effectiveSalePriceWithVat();
+        return $product->effectiveSalePriceWithVat(Product::PROMO_CHANNEL_SHIPPING);
     }
 
     /**

@@ -20,6 +20,7 @@
         </form>
         <a class="btn btn-secondary" href="{{ route('inventory.products.export', request()->only(['q', 'show_inactive'])) }}">Exportar precios</a>
         <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-prices') }}">Precios masivos</a>
+        <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>
         <a class="btn btn-secondary" href="{{ route('inventory.stock.create') }}">Entrada de stock</a>
         <a class="btn" href="{{ route('inventory.products.create') }}">Nuevo producto</a>
     </div>
@@ -80,7 +81,7 @@
                     <div class="tree-product-meta">
                         <span class="badge">Venta {{ money($product->salePriceWithVat()) }} c/IVA</span>
                         @if ($product->hasActivePromo())
-                            <span class="badge badge-warn">{{ $product->promoBadgeLabel() }} → {{ money($product->effectiveSalePriceWithVat()) }}</span>
+                            <span class="badge badge-warn">{{ $product->promoBadgeLabel() }}</span>
                         @endif
                         @if ($product->free_shipping)
                             <span class="badge badge-ok">Envío gratis</span>

@@ -31,10 +31,9 @@
                         value="{{ $seller->id }}"
                         data-type="{{ $seller->type }}"
                         data-salary="{{ $seller->salary_amount }}"
-                        data-commission="{{ $seller->commission_percent }}"
                         @selected((int) $sellerId === (int) $seller->id)
                     >
-                        {{ $seller->code }} — {{ $seller->name }} ({{ $seller->typeLabel() }})
+                        {{ $seller->code }} — {{ $seller->name }} ({{ $seller->typeLabel() }}{{ $seller->hasCommission() ? ' · comisión '.$seller->commissionSummary() : '' }})
                     </option>
                 @endforeach
             </select>
@@ -90,17 +89,22 @@
                 <p>Costo total devoluciones: {{ money($preview['returns_cost_total']) }}</p>
             </div>
         </div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
         @if ($preview['seller']->isInternal())
-            <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
             <p>Salario: {{ money($preview['salary_amount']) }}</p>
-            <p>Comisión {{ number_format((float) $preview['commission_percent'], 2) }}% de {{ money($preview['commission_base']) }} = {{ money($preview['commission_amount']) }}</p>
         @else
-            <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
-            <p>
-                {{ money($preview['sales_real_margin_with_vat']) }}
-                − {{ money($preview['returns_cost_total']) }}
-                = <strong>{{ money($preview['amount_due']) }}</strong>
-            </p>
+            <p>Margen: {{ money($preview['sales_real_margin_with_vat']) }} − {{ money($preview['returns_cost_total']) }} = {{ money(round($preview['sales_real_margin_with_vat'] - $preview['returns_cost_total'], 2)) }}</p>
+        @endif
+        @if ($preview['commission_type'] === \App\Models\Seller::COMMISSION_PER_SALE)
+            <p>Comisión: {{ (int) $preview['commission_base'] }} ventas × {{ money($preview['commission_value']) }} = <strong>{{ money($preview['commission_amount']) }}</strong></p>
+        @elseif ($preview['commission_type'] === \App\Models\Seller::COMMISSION_PERCENT)
+            <p>Comisión: {{ number_format((float) $preview['commission_value'], 2) }}% de {{ money($preview['commission_base']) }} = <strong>{{ money($preview['commission_amount']) }}</strong></p>
+        @else
+            <p class="muted">Sin comisión (actívala en la ficha del vendedor).</p>
+        @endif
+        <p>Total a pagar: <strong>{{ money($preview['amount_due']) }}</strong></p>
+        @if ($preview['commission_amount'] > 0.009)
+            <p class="muted" style="margin:0">La comisión se registrará como gasto «{{ \App\Services\SellerSettlementService::COMMISSION_EXPENSE_CATEGORY }}».</p>
         @endif
 
         <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
@@ -221,16 +225,22 @@
         <input type="hidden" name="to" value="{{ $preview['period_to']->toDateString() }}">
         <input type="hidden" name="apply_to_consignments" id="apply_to_consignments_hidden" value="{{ number_format($displayApplied ?? $preview['applied_to_consignments'], 2, '.', '') }}">
 
-        @if ($preview['seller']->isInternal())
+        @if ($preview['seller']->isInternal() || $preview['commission_type'])
             <div class="grid-2">
-                <div class="field">
-                    <label for="salary_amount">Salario de esta liquidación</label>
-                    <input id="salary_amount" type="number" min="0" step="0.01" name="salary_amount" value="{{ old('salary_amount', $preview['salary_amount']) }}">
-                </div>
-                <div class="field">
-                    <label for="commission_percent">Comisión %</label>
-                    <input id="commission_percent" type="number" min="0" max="100" step="0.01" name="commission_percent" value="{{ old('commission_percent', $preview['commission_percent']) }}">
-                </div>
+                @if ($preview['seller']->isInternal())
+                    <div class="field">
+                        <label for="salary_amount">Salario de esta liquidación</label>
+                        <input id="salary_amount" type="number" min="0" step="0.01" name="salary_amount" value="{{ old('salary_amount', $preview['salary_amount']) }}">
+                    </div>
+                @endif
+                @if ($preview['commission_type'])
+                    <div class="field">
+                        <label for="commission_value">{{ $preview['commission_type'] === \App\Models\Seller::COMMISSION_PER_SALE ? 'Comisión por venta (USD)' : 'Comisión %' }}</label>
+                        <input id="commission_value" type="number" min="0" step="0.01" name="commission_value" value="{{ old('commission_value', $preview['commission_value']) }}"
+                            @if ($preview['commission_type'] === \App\Models\Seller::COMMISSION_PERCENT) max="100" @endif>
+                        <p class="muted" style="margin:.35rem 0 0">Solo para esta liquidación; el total se recalcula al confirmar.</p>
+                    </div>
+                @endif
             </div>
         @endif
 

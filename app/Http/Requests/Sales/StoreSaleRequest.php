@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Sales;
 
+use App\Models\Customer;
 use App\Support\ElSalvadorGeo;
+use App\Support\PhoneNumbers;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -37,7 +39,13 @@ class StoreSaleRequest extends FormRequest
             ],
             'new_customer.document_number' => ['nullable', 'string', 'max:50'],
             'new_customer.email' => ['nullable', 'email', 'max:255'],
-            'new_customer.phone' => ['nullable', 'string', 'max:50'],
+            'new_customer.phone' => [
+                Rule::requiredIf(fn () => $this->input('customer_mode') === 'new'),
+                'nullable',
+                'string',
+                'max:50',
+            ],
+            'new_customer.phone_secondary' => ['nullable', 'string', 'max:30'],
             'new_customer.address' => ['nullable', 'string'],
             'new_customer.department' => [
                 Rule::requiredIf(fn () => $this->input('customer_mode') === 'new'),
@@ -68,6 +76,14 @@ class StoreSaleRequest extends FormRequest
                 'nullable',
                 Rule::exists('shipping_carriers', 'id')->where('is_active', true),
             ],
+            'tnt_delivery_type' => ['nullable', 'string', Rule::in(array_keys(\App\Support\TntAgencies::TYPE_LABELS))],
+            'tnt_origin_agency_id' => ['nullable', 'integer'],
+            'tnt_destination_agency_id' => [
+                Rule::requiredIf(fn () => $this->boolean('has_shipping')
+                    && $this->input('tnt_delivery_type') === \App\Support\TntAgencies::TYPE_AGENCY),
+                'nullable',
+                'integer',
+            ],
             'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
@@ -93,6 +109,7 @@ class StoreSaleRequest extends FormRequest
             'seller_id.required' => 'Selecciona el vendedor.',
             'shipping_carrier_id.required' => 'Selecciona la empresa de envío.',
             'new_customer.name.required' => 'Indica el nombre del nuevo cliente.',
+            'new_customer.phone.required' => 'El teléfono del cliente es obligatorio.',
             'new_customer.department.required' => 'Selecciona el departamento del cliente.',
             'new_customer.municipality.required' => 'Selecciona el municipio del cliente.',
         ];
@@ -111,7 +128,22 @@ class StoreSaleRequest extends FormRequest
             }
 
             if ($this->input('customer_mode') !== 'new') {
+                $customer = Customer::find($this->input('customer_id'));
+                if ($customer && PhoneNumbers::primary($customer->phone) === null) {
+                    $validator->errors()->add('customer_id', 'El cliente '.$customer->name.' no tiene teléfono válido. Agrégalo en su ficha antes de crear la venta.');
+                }
+
                 return;
+            }
+
+            $phone = (string) data_get($this->input('new_customer'), 'phone');
+            if (filled($phone) && PhoneNumbers::primary($phone) === null) {
+                $validator->errors()->add('new_customer.phone', 'El teléfono debe tener al menos 8 dígitos.');
+            }
+
+            $secondary = (string) data_get($this->input('new_customer'), 'phone_secondary');
+            if (filled($secondary) && PhoneNumbers::primary($secondary) === null) {
+                $validator->errors()->add('new_customer.phone_secondary', 'El otro teléfono debe tener al menos 8 dígitos.');
             }
 
             $department = data_get($this->input('new_customer'), 'department');

@@ -33,6 +33,8 @@ class LogisticsShipmentController extends Controller
                     $inner->where('number', 'like', "%{$term}%")
                         ->orWhere('recipient_name', 'like', "%{$term}%")
                         ->orWhere('recipient_phone', 'like', "%{$term}%")
+                        ->orWhere('courier_tracking_code', 'like', "%{$term}%")
+                        ->orWhere('sistrack_external_id', 'like', "%{$term}%")
                         ->orWhere('description', 'like', "%{$term}%");
                 });
             })
@@ -79,11 +81,11 @@ class LogisticsShipmentController extends Controller
         if ($send) {
             try {
                 $this->sistrack->sendOne($shipment);
-                $message .= ' Enviado a Sistrack.';
+                $message .= ' Enviado a '.courier_name($shipment->shippingCarrier).'.';
             } catch (Throwable $e) {
                 return redirect()
                     ->route('logistics.shipments.show', $shipment)
-                    ->with('error', $message.' Error Sistrack: '.$e->getMessage());
+                    ->with('error', $message.' Error '.courier_name($shipment->shippingCarrier).': '.$e->getMessage());
             }
         }
 
@@ -141,25 +143,25 @@ class LogisticsShipmentController extends Controller
 
         if (! $request->boolean('update_sistrack')) {
             return $show->with('success', $message.($result['sistrack_changes'] !== []
-                ? ' Sistrack no se modificó (cambiaste: '.implode(', ', $result['sistrack_changes']).').'
+                ? ' '.$shipment->sentCourierName().' no se modificó (cambiaste: '.implode(', ', $result['sistrack_changes']).').'
                 : ''));
         }
 
         if ($result['sistrack_changes'] === []) {
-            return $show->with('success', $message.' No cambiaste datos que estén en Sistrack; no hubo nada que actualizar allá.');
+            return $show->with('success', $message.' No cambiaste datos que estén en '.$shipment->sentCourierName().'; no hubo nada que actualizar allá.');
         }
 
         try {
             $sync = $this->sistrack->updateInSistrack($shipment);
         } catch (Throwable $e) {
-            return $show->with('error', $message.' Error al actualizar Sistrack: '.$e->getMessage());
+            return $show->with('error', $message.' Error al actualizar '.$shipment->sentCourierName().': '.$e->getMessage());
         }
 
         if ($sync['warnings'] !== []) {
-            return $show->with('error', $message.' Sistrack actualizado con avisos: '.implode(' ', $sync['warnings']));
+            return $show->with('error', $message.' '.$shipment->sentCourierName().' actualizado con avisos: '.implode(' ', $sync['warnings']));
         }
 
-        return $show->with('success', $message.' También se actualizó en Sistrack (misma guía): '.implode(', ', $result['sistrack_changes']).'.');
+        return $show->with('success', $message.' También se actualizó en '.$shipment->sentCourierName().' (misma guía): '.implode(', ', $result['sistrack_changes']).'.');
     }
 
     public function sendToSistrack(LogisticsShipment $shipment): RedirectResponse
@@ -167,10 +169,10 @@ class LogisticsShipmentController extends Controller
         try {
             $this->sistrack->sendOne($shipment);
         } catch (Throwable $e) {
-            return back()->with('error', 'Sistrack: '.$e->getMessage());
+            return back()->with('error', courier_name($shipment->shippingCarrier).': '.$e->getMessage());
         }
 
-        return back()->with('success', 'Enviado a Sistrack.');
+        return back()->with('success', 'Enviado a '.courier_name($shipment->shippingCarrier).'.');
     }
 
     public function resendToSistrack(LogisticsShipment $shipment): RedirectResponse
@@ -178,10 +180,10 @@ class LogisticsShipmentController extends Controller
         try {
             $this->sistrack->resendOne($shipment);
         } catch (Throwable $e) {
-            return back()->with('error', 'Sistrack: '.$e->getMessage());
+            return back()->with('error', courier_name($shipment->shippingCarrier).': '.$e->getMessage());
         }
 
-        return back()->with('success', 'Reenviado a Sistrack.');
+        return back()->with('success', 'Reenviado a '.courier_name($shipment->shippingCarrier).'.');
     }
 
     public function syncSistrackStatus(LogisticsShipment $shipment): RedirectResponse
@@ -210,7 +212,7 @@ class LogisticsShipmentController extends Controller
         $ids = collect($request->input('ids', []))->map(fn ($id) => (int) $id)->filter()->unique();
         if ($ids->count() > SistrackClient::LABEL_MAX_PER_BATCH) {
             return redirect()->route('logistics.shipments.index')
-                ->with('error', 'Sistrack imprime máximo '.SistrackClient::LABEL_MAX_PER_BATCH.' etiquetas por vez.');
+                ->with('error', courier_name().' imprime máximo '.SistrackClient::LABEL_MAX_PER_BATCH.' etiquetas por vez.');
         }
 
         $shipments = LogisticsShipment::query()->whereIn('id', $ids)->orderBy('number')->get();
@@ -226,10 +228,21 @@ class LogisticsShipmentController extends Controller
         }
 
         try {
-            $html = $this->sistrack->labelsHtml($shipments, $size);
+            $document = $this->sistrack->labelsDocument($shipments, $size);
         } catch (Throwable $e) {
-            return redirect()->to($fallbackUrl)->with('error', 'Etiqueta Sistrack: '.$e->getMessage());
+            return redirect()->to($fallbackUrl)->with('error', 'Etiqueta: '.$e->getMessage());
         }
+
+        if ($document['type'] === 'pdf') {
+            return response($document['body'], 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="etiquetas-tnt-'.now()->format('Ymd-His').'.pdf"',
+                'Cache-Control' => 'no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ])->withCookie(cookie()->forever('sistrack_label_size', $size));
+        }
+
+        $html = $document['body'];
 
         return response($html, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
@@ -247,7 +260,7 @@ class LogisticsShipmentController extends Controller
 
         return back()->with(
             'success',
-            'Sistrack: '.count($result['sent']).' enviados, '
+            courier_name().': '.count($result['sent']).' enviados, '
             .count($result['failed']).' fallidos, '
             .count($result['skipped']).' omitidos.'
         );

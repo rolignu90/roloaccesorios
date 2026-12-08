@@ -67,6 +67,16 @@ class ShippingCarrier extends Model
         return rtrim((string) ($this->sistrack_base_url ?: config('sistrack.base_url')), '/');
     }
 
+    public function usesTnt(): bool
+    {
+        return \App\Services\SistrackClient::providerForUrl($this->sistrackBaseUrl()) === \App\Services\SistrackClient::PROVIDER_TNT;
+    }
+
+    public function courierName(): string
+    {
+        return $this->usesTnt() ? 'T&T' : 'Sistrack';
+    }
+
     public function sistrackSenderId(): int
     {
         return (int) ($this->sistrack_sender_id ?: config('sistrack.sender_id', 67306));

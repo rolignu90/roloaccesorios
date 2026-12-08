@@ -137,6 +137,75 @@ class TntClient
 
     /**
      * @param  array<string, mixed>  $payload  Forma Sistrack (order_id, Recipient, description, declared_value…)
+     * @return array<string, mixed>
+     */
+    public static function buildShipmentCreateInput(array $payload): array
+    {
+        $type = \App\Support\TntAgencies::normalizeType(
+            $payload['delivery_type'] ?? $payload['deliveryType'] ?? config('tnt.default_delivery_type', 'DOOR_TO_DOOR')
+        );
+
+        $input = [
+            'recipientId' => (int) ($payload['Recipient'] ?? $payload['recipientId'] ?? 0),
+            'deliveryType' => $type,
+            'packageCount' => max(1, (int) ($payload['batches'] ?? $payload['packageCount'] ?? 1)),
+            'codAmount' => round(max(0, (float) ($payload['declared_value'] ?? $payload['codAmount'] ?? 0)), 2),
+            'merchantOrderId' => filled($payload['order_id'] ?? $payload['merchantOrderId'] ?? null)
+                ? (string) ($payload['order_id'] ?? $payload['merchantOrderId'])
+                : null,
+            'contents' => Str::limit(trim((string) ($payload['description'] ?? $payload['contents'] ?? '')) ?: 'Paquete', 500, ''),
+            'notes' => filled($payload['observations'] ?? $payload['notes'] ?? null)
+                ? Str::limit((string) ($payload['observations'] ?? $payload['notes']), 1000, '')
+                : null,
+            'isFragile' => (bool) ($payload['is_fragile'] ?? $payload['isFragile'] ?? false),
+            'requiresSignedInvoice' => false,
+        ];
+
+        if ($type === \App\Support\TntAgencies::TYPE_AGENCY) {
+            $origin = (int) ($payload['origin_agency_id'] ?? $payload['originAgencyId'] ?? config('tnt.default_origin_agency_id'));
+            $destination = (int) ($payload['destination_agency_id'] ?? $payload['destinationAgencyId'] ?? 0);
+            if ($origin > 0) {
+                $input['originAgencyId'] = $origin;
+            }
+            if ($destination > 0) {
+                $input['destinationAgencyId'] = $destination;
+            }
+        }
+
+        if ($type === \App\Support\TntAgencies::TYPE_MEETING) {
+            $place = trim((string) ($payload['meeting_place'] ?? $payload['meetingPlace'] ?? ''));
+            if ($place !== '') {
+                $input['meetingPlace'] = $place;
+            }
+        }
+
+        return array_filter($input, fn ($value) => $value !== null);
+    }
+
+    /**
+     * @return list<array{id:int,name:string,department:?string,municipality:?string}>
+     */
+    public function listAgencies(bool $activeOnly = true): array
+    {
+        $rows = $this->query('tnt.config.agency.list', ['activeOnly' => $activeOnly]);
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (! is_array($row) || empty($row['id'])) {
+                continue;
+            }
+            $out[] = [
+                'id' => (int) $row['id'],
+                'name' => (string) ($row['name'] ?? ''),
+                'department' => isset($row['department']) ? (string) $row['department'] : null,
+                'municipality' => isset($row['municipality']) ? (string) $row['municipality'] : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload  Forma Sistrack (order_id, Recipient, description, declared_value…)
      * @return array{id: string, tracking_code: ?string}
      */
     public function createOrder(array $payload): array
@@ -146,17 +215,11 @@ class TntClient
             throw new RuntimeException('Falta el destinatario para crear la orden en T&T.');
         }
 
-        $input = array_filter([
-            'recipientId' => $recipientId,
-            'deliveryType' => 'DOOR_TO_DOOR',
-            'packageCount' => max(1, (int) ($payload['batches'] ?? 1)),
-            'codAmount' => round(max(0, (float) ($payload['declared_value'] ?? 0)), 2),
-            'merchantOrderId' => filled($payload['order_id'] ?? null) ? (string) $payload['order_id'] : null,
-            'contents' => Str::limit(trim((string) ($payload['description'] ?? '')) ?: 'Paquete', 500, ''),
-            'notes' => filled($payload['observations'] ?? null) ? Str::limit((string) $payload['observations'], 1000, '') : null,
-            'isFragile' => (bool) ($payload['is_fragile'] ?? false),
-            'requiresSignedInvoice' => false,
-        ], fn ($value) => $value !== null);
+        $input = self::buildShipmentCreateInput($payload);
+        if (($input['deliveryType'] ?? '') === \App\Support\TntAgencies::TYPE_AGENCY
+            && empty($input['destinationAgencyId'])) {
+            throw new RuntimeException('Falta la agencia de destino para envío agencia a agencia.');
+        }
 
         $data = $this->mutate('tnt.shipment.create', $input, 'No se pudo crear la orden en T&T');
         if (! isset($data['id'])) {

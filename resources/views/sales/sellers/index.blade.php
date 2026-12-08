@@ -29,6 +29,7 @@
                 <th>Prefijo</th>
                 <th>Nombre</th>
                 <th>Tipo</th>
+                <th>Comisión</th>
                 <th>Cliente vinculado</th>
                 <th>Ventas</th>
                 <th>Estado</th>
@@ -42,6 +43,7 @@
                     <td><strong>{{ $seller->sale_prefix ?: 'V-' }}</strong></td>
                     <td><a href="{{ route('sales.sellers.show', $seller) }}">{{ $seller->name }}</a></td>
                     <td>{{ $seller->typeLabel() }}</td>
+                    <td>{{ $seller->commissionSummary() }}</td>
                     <td>
                         @if ($seller->customer)
                             <a href="{{ route('sales.customers.show', $seller->customer) }}">{{ $seller->customer->code }} — {{ $seller->customer->name }}</a>
@@ -62,7 +64,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="muted">Aún no hay vendedores. Crea uno para asignarlo en ventas.</td></tr>
+                <tr><td colspan="9" class="muted">Aún no hay vendedores. Crea uno para asignarlo en ventas.</td></tr>
             @endforelse
         </tbody>
     </table>

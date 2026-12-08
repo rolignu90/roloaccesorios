@@ -11,6 +11,7 @@
     <div class="actions">
         <a class="btn btn-secondary" href="{{ route('accounting.statements', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Estados de cuenta</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Resultado y márgenes</a>
+        <a class="btn btn-secondary" href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Por entrega</a>
         <a class="btn" href="{{ route('costs.expenses.create') }}">Nuevo gasto</a>
     </div>
 </div>
@@ -65,6 +66,86 @@
             @endforeach
         </tbody>
     </table>
+</div>
+
+<div class="card" style="margin-bottom:1.25rem">
+    <h2 style="margin-top:0;font-size:1.1rem">Tiendas · ¿cómo pagan tus clientes?</h2>
+    <p class="muted" style="margin:.25rem 0 .75rem">
+        Ventas en tienda (POS) del período, sin anuladas ni devoluciones.
+        @if ($storePayments['overall']['count'] > 0)
+            {{ $storePayments['overall']['count'] }} ventas · {{ money($storePayments['overall']['amount']) }} · ticket promedio {{ money($storePayments['overall']['average_ticket']) }}
+        @endif
+    </p>
+    @forelse ($storePayments['stores'] as $storeRow)
+        @if (count($storePayments['stores']) > 1)
+            <h3 style="margin:.75rem 0 .4rem;font-size:.95rem">{{ $storeRow['store'] }}
+                <span class="muted" style="font-weight:400">· {{ $storeRow['count'] }} ventas · {{ money($storeRow['amount']) }}</span>
+            </h3>
+        @endif
+        <div style="display:grid;gap:.6rem;margin-bottom:.5rem">
+            @foreach ($storeRow['methods'] as $m)
+                <div>
+                    <div style="display:flex;justify-content:space-between;gap:1rem;font-size:.9rem;margin-bottom:.25rem;flex-wrap:wrap">
+                        <span><strong>{{ $m->label }}</strong> <span class="muted">· {{ $m->count }} {{ $m->count === 1 ? 'venta' : 'ventas' }} ({{ number_format($m->count_percent, 1) }}%)</span></span>
+                        <span>{{ money($m->amount) }} <span class="muted">({{ number_format($m->amount_percent, 1) }}% del dinero) · ticket prom. {{ money($m->average_ticket) }}</span></span>
+                    </div>
+                    <div style="height:.55rem;background:#eee;border-radius:999px;overflow:hidden" role="img" aria-label="{{ $m->label }} {{ number_format($m->count_percent, 1) }}% de las ventas">
+                        <div style="height:100%;width:{{ $m->count_percent }}%;background:{{ ['cash' => '#16a34a', 'card' => '#2563eb', 'transfer' => '#9333ea'][$m->method] ?? 'var(--accent,#e85d04)' }}"></div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @empty
+        <p class="muted" style="margin:0">Sin ventas en tienda en este período.</p>
+    @endforelse
+</div>
+
+<div class="card" style="margin-bottom:1.25rem">
+    <h2 style="margin-top:0;font-size:1.1rem">Por método de entrega</h2>
+    <p class="muted" style="margin:.25rem 0 .75rem">
+        Según cómo se entregó (no por vendedor): tienda, Express o mensajero.
+        <a href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Ver márgenes por método de entrega</a>
+    </p>
+    <div style="overflow-x:auto">
+        <table>
+            <thead>
+                <tr>
+                    <th>Entrega</th>
+                    <th style="text-align:right">#</th>
+                    <th style="text-align:right">Abierto</th>
+                    <th style="text-align:right">Entregado</th>
+                    <th style="text-align:right">Actividad</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($byOrigin as $row)
+                    <tr>
+                        <td>
+                            <a href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'origin' => $row->origin_key]) }}">
+                                <strong>{{ $row->origin_label }}</strong>
+                            </a>
+                            @if ($row->open_count > 0)
+                                <div class="muted" style="font-size:.8rem">{{ $row->open_count }} en proceso</div>
+                            @endif
+                        </td>
+                        <td style="text-align:right">{{ $row->sales_count }}</td>
+                        <td style="text-align:right">{{ money($row->open_total) }}</td>
+                        <td style="text-align:right">{{ money($row->delivered_total) }}</td>
+                        <td style="text-align:right"><strong>{{ money($row->activity_total) }}</strong></td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td><strong>Total</strong></td>
+                    <td style="text-align:right"><strong>{{ (int) $byOrigin->sum('sales_count') }}</strong></td>
+                    <td style="text-align:right"><strong>{{ money($byOrigin->sum('open_total')) }}</strong></td>
+                    <td style="text-align:right"><strong>{{ money($byOrigin->sum('delivered_total')) }}</strong></td>
+                    <td style="text-align:right"><strong>{{ money($byOrigin->sum('activity_total')) }}</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
 </div>
 
 <div class="grid-2">

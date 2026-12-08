@@ -6,9 +6,10 @@
 <div class="topbar">
     <div>
         <h1>Edición masiva de precios</h1>
-        <p class="muted">Venta, mayoreo y promo · montos c/IVA · IVA {{ number_format($vatRate * 100, 0) }}%</p>
+        <p class="muted">Venta y mayoreo · montos c/IVA · IVA {{ number_format($vatRate * 100, 0) }}%. La promo de esta pantalla se replica en HUB, envíos y web; para un canal solo usa <a href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>.</p>
     </div>
     <div class="actions">
+        <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>
         <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Volver a productos</a>
     </div>
 </div>
@@ -34,7 +35,7 @@
             <div class="topbar" style="margin-bottom:.75rem">
                 <div>
                     <strong>{{ $products->count() }} producto{{ $products->count() === 1 ? '' : 's' }}</strong>
-                    <p class="muted" style="margin:.25rem 0 0">Edita las celdas y guarda todo de una vez. Solo se actualizan precios (no proveedores ni stock).</p>
+                    <p class="muted" style="margin:.25rem 0 0">Edita las celdas y guarda todo de una vez. Para un precio distinto por canal, abre el producto. Solo se actualizan precios (no proveedores ni stock).</p>
                 </div>
                 <div class="actions">
                     <button class="btn" type="submit">Guardar precios</button>
@@ -78,9 +79,9 @@
                                 @unless ($product->is_active)
                                     <span class="badge badge-off">Inactivo</span>
                                 @endunless
-                                @if ($product->promo_active)
+                                @if ($product->hasActivePromo())
                                     <div class="muted" style="margin-top:.25rem;font-size:.8rem">
-                                        Efectivo ahora: {{ money($product->effectiveSalePriceWithVat()) }}
+                                        {{ $product->promoBadgeLabel() }}
                                     </div>
                                 @endif
                             </td>
@@ -120,7 +121,7 @@
                                 </label>
                             </td>
                             <td style="min-width:8rem">
-                                <select name="products[{{ $index }}][promo_type]" data-promo-type style="margin:0" @disabled(! $promoActive)>
+                                <select name="products[{{ $index }}][promo_type]" data-promo-type data-no-search style="margin:0" @disabled(! $promoActive)>
                                     <option value="amount" @selected($promoType === 'amount')>Monto c/IVA</option>
                                     <option value="percent" @selected($promoType === 'percent')>% desc.</option>
                                 </select>
@@ -158,7 +159,12 @@
         const type = row.querySelector('[data-promo-type]');
         const value = row.querySelector('[data-promo-value]');
         const on = !!toggle?.checked;
-        if (type) type.disabled = !on;
+        if (type) {
+            type.disabled = !on;
+            if (type.tomselect) {
+                on ? type.tomselect.enable() : type.tomselect.disable();
+            }
+        }
         if (value) value.disabled = !on;
     };
 

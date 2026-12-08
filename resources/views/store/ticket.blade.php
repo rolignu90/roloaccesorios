@@ -91,18 +91,48 @@
 
 <div class="toolbar">
     <a href="{{ route('store.pos') }}">Nueva venta</a>
-    <button type="button" class="secondary" onclick="window.print()">Reimprimir</button>
+    <button type="button" class="secondary" id="ticket-reprint">Reimprimir</button>
     <a class="secondary" href="{{ route('sales.sales.show', $sale) }}">Ver venta</a>
 </div>
+<p id="ticket-status" style="width:72mm;margin:0 auto;font-family:system-ui,sans-serif;font-size:13px;color:#444" hidden></p>
 
 <script>
     try { sessionStorage.removeItem(@json('rolo-pos-cart-'.($sale->store_id ?? ''))); } catch (e) {}
-    @if ($autoPrint)
-        window.addEventListener('load', () => {
-            window.addEventListener('afterprint', () => { window.location.href = @json(route('store.pos')); }, { once: true });
+    (() => {
+        const posUrl = @json(route('store.pos'));
+        const agentUrl = @json(rtrim(config('services.pos_agent.url'), '/'));
+        const escpos = @json($escpos);
+        const status = document.getElementById('ticket-status');
+        const show = (text) => { status.hidden = false; status.textContent = text; };
+
+        const printDirect = (openDrawer) => fetch(agentUrl + '/ticket' + (openDrawer ? '?drawer=1' : ''), {
+            method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: escpos,
+        }).then((r) => r.ok ? r.json() : r.json().then((d) => Promise.reject(d)));
+
+        const printDialog = (thenGoBack) => {
+            if (thenGoBack) {
+                window.addEventListener('afterprint', () => { window.location.href = posUrl; }, { once: true });
+            }
             setTimeout(() => window.print(), 250);
+        };
+
+        document.getElementById('ticket-reprint').addEventListener('click', () => {
+            printDirect(false)
+                .then(() => show('Ticket enviado a la impresora ✓'))
+                .catch(() => printDialog(false));
         });
-    @endif
+
+        @if ($autoPrint)
+            window.addEventListener('load', () => {
+                printDirect(true)
+                    .then(() => { show('Ticket impreso ✓'); setTimeout(() => { window.location.href = posUrl; }, 700); })
+                    .catch((err) => {
+                        if (err && err.error) show('Agente: ' + err.error);
+                        printDialog(true);
+                    });
+            });
+        @endif
+    })();
 </script>
 </body>
 </html>

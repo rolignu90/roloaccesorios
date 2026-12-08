@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'print_agent' => [
+        'url' => env('PRINT_AGENT_URL', 'http://127.0.0.1:17777'),
+    ],
+
+    'pos_agent' => [
+        'url' => env('POS_AGENT_URL', 'http://localhost:17777'),
+    ],
+
 ];

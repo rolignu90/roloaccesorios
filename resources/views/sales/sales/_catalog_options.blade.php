@@ -31,7 +31,7 @@
         <option
             value="{{ $product->id }}"
             data-kind="product"
-            data-price="{{ number_format($product->effectiveSalePriceWithVat(), 2, '.', '') }}"
+            data-price="{{ number_format($product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_SHIPPING), 2, '.', '') }}"
             data-wholesale="{{ $product->wholesalePriceWithVat() !== null ? number_format($product->wholesalePriceWithVat(), 2, '.', '') : '' }}"
             data-stock="{{ (int) ($product->stock_on_hand ?? 0) }}"
             data-on-demand="{{ $product->on_demand ? '1' : '0' }}"
@@ -45,8 +45,8 @@
             @if ($product->on_demand)
                 · on demand
             @endif
-            @if ($product->hasActivePromo())
-                (promo {{ money($product->effectiveSalePriceWithVat()) }})
+            @if ($product->promoAppliesTo(\App\Models\Product::PROMO_CHANNEL_SHIPPING))
+                (promo {{ money($product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_SHIPPING)) }})
             @endif
             @if ($product->on_demand)
                 (sin stock requerido)

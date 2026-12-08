@@ -6,13 +6,13 @@
 <div class="topbar">
     <div>
         <h1>Envíos a terceros</h1>
-        <p class="muted">Sin inventario ROLO · COD − Sistrack − flete − tu comisión</p>
+        <p class="muted">Sin inventario ROLO · COD − {{ courier_name() }} − flete − tu comisión</p>
     </div>
     @can('logistics.create')
         <div class="actions">
             <form method="POST" action="{{ route('logistics.shipments.sync-sistrack-status') }}" style="display:inline">
                 @csrf
-                <button class="btn btn-secondary" type="submit">Sync pendientes Sistrack</button>
+                <button class="btn btn-secondary" type="submit">Sync pendientes {{ courier_name() }}</button>
             </form>
             <a class="btn" href="{{ route('logistics.shipments.create') }}">Nuevo envío</a>
         </div>
@@ -53,22 +53,13 @@
     <form method="POST" action="{{ route('logistics.shipments.send-sistrack') }}" id="bulk-sistrack">
         @csrf
         @php
-            $labelSize = request()->cookie('sistrack_label_size', \App\Services\SistrackClient::LABEL_DEFAULT_SIZE);
             $canCreate = auth()->user()->can('logistics.create');
             $canSeeSettlements = auth()->user()->can('logistics.settlements');
         @endphp
         <div class="actions" style="margin-bottom:.75rem;flex-wrap:wrap;align-items:center">
             @if ($canCreate)
-                <button class="btn btn-secondary" type="submit">Enviar seleccionados a Sistrack</button>
+                <button class="btn btn-secondary" type="submit">Enviar seleccionados a {{ courier_name() }}</button>
             @endif
-            <span style="display:inline-flex;gap:.4rem;align-items:center">
-                <select id="label-size" data-no-search aria-label="Tamaño de etiqueta" style="width:auto">
-                    @foreach (\App\Services\SistrackClient::LABEL_SIZES as $value => $label)
-                        <option value="{{ $value }}" @selected($labelSize === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-                <button class="btn btn-secondary" type="button" id="print-labels">Imprimir etiquetas Sistrack</button>
-            </span>
         </div>
         <table>
             <thead>
@@ -87,8 +78,10 @@
                 @forelse ($shipments as $shipment)
                     <tr>
                         <td>
-                            @if (($canCreate && $shipment->canSendToSistrack()) || $shipment->hasSistrackLabel())
-                                <input type="checkbox" name="ids[]" value="{{ $shipment->id }}" data-has-label="{{ $shipment->hasSistrackLabel() ? 1 : 0 }}">
+                            @if ($canCreate && $shipment->canSendToSistrack())
+                                <input type="checkbox" name="ids[]" value="{{ $shipment->id }}">
+                            @elseif ($shipment->isSistrackSent())
+                                <input type="checkbox" disabled title="Ya enviado a {{ $shipment->sentCourierName() }}" aria-label="Ya enviado a {{ $shipment->sentCourierName() }}">
                             @endif
                         </td>
                         <td><a href="{{ route('logistics.shipments.show', $shipment) }}">{{ $shipment->number }}</a></td>
@@ -105,11 +98,17 @@
                             <span class="badge {{ $shipment->statusBadgeClass() }}">{{ $shipment->statusLabel() }}</span>
                             <div style="font-size:.78rem;margin-top:.25rem">
                                 @if ($shipment->isSistrackSent())
-                                    <span class="muted">Sistrack ✓</span>
+                                    <span class="muted">{{ $shipment->sentCourierName() }} ✓</span>
+                                    @if ($shipment->customerTrackingCode())
+                                        · <strong title="Tracking para el cliente">{{ $shipment->customerTrackingCode() }}</strong>
+                                    @endif
+                                    @if ($shipment->hasCourierLabel())
+                                        · <a href="{{ route('logistics.shipments.sistrack-label', $shipment) }}" target="_blank" rel="noopener">Etiqueta</a>
+                                    @endif
                                 @elseif ($shipment->sistrack_status === 'failed')
-                                    <span style="color:#991b1b">Sistrack: falló</span>
+                                    <span style="color:#991b1b">{{ courier_name() }}: falló</span>
                                 @elseif (! $shipment->isVoided())
-                                    <span class="muted">Sistrack: pendiente</span>
+                                    <span class="muted">{{ courier_name() }}: pendiente</span>
                                 @endif
                             </div>
                         </td>
@@ -139,25 +138,4 @@
     </form>
     {{ $shipments->links() }}
 </div>
-
-<script>
-(() => {
-    document.getElementById('print-labels')?.addEventListener('click', () => {
-        const picked = [...document.querySelectorAll('#bulk-sistrack input[name="ids[]"]:checked')];
-        const withLabel = picked.filter((box) => box.dataset.hasLabel === '1');
-        if (!withLabel.length) {
-            alert(picked.length ? 'Los envíos seleccionados aún no están en Sistrack.' : 'Selecciona los envíos que quieres imprimir.');
-            return;
-        }
-        if (withLabel.length > {{ \App\Services\SistrackClient::LABEL_MAX_PER_BATCH }}) {
-            alert('Sistrack imprime máximo {{ \App\Services\SistrackClient::LABEL_MAX_PER_BATCH }} etiquetas por vez.');
-            return;
-        }
-        const params = new URLSearchParams();
-        withLabel.forEach((box) => params.append('ids[]', box.value));
-        params.set('size', document.getElementById('label-size').value);
-        window.open(@json(route('logistics.shipments.sistrack-labels')) + '?' + params.toString(), '_blank');
-    });
-})();
-</script>
 @endsection

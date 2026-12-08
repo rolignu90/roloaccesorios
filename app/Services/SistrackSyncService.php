@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Sale;
 use App\Support\ElSalvadorGeo;
+use App\Support\PhoneNumbers;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -40,12 +41,12 @@ class SistrackSyncService
 
         foreach ($sales as $sale) {
             if ($sale->sistrack_status === self::STATUS_SENT) {
-                $skipped[] = ['sale' => $sale, 'reason' => 'Ya enviado a Sistrack'];
+                $skipped[] = ['sale' => $sale, 'reason' => 'Ya enviado a '.courier_name()];
 
                 continue;
             }
             if (! $sale->canSendToSistrack()) {
-                $skipped[] = ['sale' => $sale, 'reason' => 'La empresa de envío no tiene Sistrack o la venta no aplica'];
+                $skipped[] = ['sale' => $sale, 'reason' => 'La empresa de envío no tiene '.courier_name().' o la venta no aplica'];
 
                 continue;
             }
@@ -63,12 +64,15 @@ class SistrackSyncService
     public function resendOne(Sale $sale): Sale
     {
         if (! $sale->canResendToSistrack()) {
-            throw new RuntimeException('Esta venta no se puede reenviar a Sistrack (revisa que ya se haya enviado y que la empresa tenga Sistrack).');
+            throw new RuntimeException('Esta venta no se puede reenviar a '.courier_name().' (revisa que ya se haya enviado y que la empresa tenga '.courier_name().').');
         }
 
         $sale->forceFill([
             'sistrack_status' => self::STATUS_PENDING,
             'sistrack_external_id' => null,
+            'courier_provider' => null,
+            'courier_tracking_code' => null,
+            'courier_tracking_url' => null,
             'sistrack_order_id' => null,
             'sistrack_shipping_status' => null,
             'sistrack_status_synced_at' => null,
@@ -86,10 +90,10 @@ class SistrackSyncService
 
         if ($force) {
             if (! $sale->isEligibleForSistrackPush()) {
-                throw new RuntimeException('Esta venta no se puede reenviar a Sistrack (revisa empresa de envío y credenciales).');
+                throw new RuntimeException('Esta venta no se puede reenviar a '.courier_name().' (revisa empresa de envío y credenciales).');
             }
         } elseif (! $sale->canSendToSistrack()) {
-            throw new RuntimeException('Esta venta no se puede enviar a Sistrack (revisa empresa de envío y credenciales).');
+            throw new RuntimeException('Esta venta no se puede enviar a '.courier_name().' (revisa empresa de envío y credenciales).');
         }
 
         $sale->loadMissing(['customer', 'seller', 'items.product', 'shippingCarrier']);
@@ -119,6 +123,8 @@ class SistrackSyncService
                     $sale->forceFill([
                         'sistrack_status' => self::STATUS_SENT,
                         'sistrack_external_id' => (string) $existing['id'],
+                        'courier_provider' => $this->client->provider(),
+                        ...$this->tntTracking((string) $existing['id']),
                         'sistrack_order_id' => $sale->number,
                         'sistrack_shipping_status' => $existing['shipping_status'] !== null
                             ? (string) $existing['shipping_status']
@@ -132,8 +138,9 @@ class SistrackSyncService
             }
 
             $recipientPayload = $this->recipientPayload($sale);
+            $primaryPhone = PhoneNumbers::primary($customer->phone);
             $recipientId = $sale->sistrack_recipient_id
-                ?: $this->client->searchRecipientId($customer->phone ?: $customer->name, $customer->name, $customer->phone);
+                ?: $this->client->searchRecipientId($primaryPhone ?: $customer->name, $customer->name, $primaryPhone);
 
             if ($recipientId) {
                 // Reutilizar ID pero refrescar dirección/depto (evita datos viejos o mal mapeados).
@@ -155,6 +162,8 @@ class SistrackSyncService
             $sale->forceFill([
                 'sistrack_status' => self::STATUS_SENT,
                 'sistrack_external_id' => $createdId,
+                'courier_provider' => $this->client->provider(),
+                ...$this->tntTracking($createdId, $order),
                 'sistrack_order_id' => $sale->number,
                 'sistrack_recipient_id' => (string) $recipientId,
                 'sistrack_last_error' => null,
@@ -181,7 +190,7 @@ class SistrackSyncService
     public function updateInSistrack(Sale $sale): array
     {
         if (! $sale->hasSistrackLabel()) {
-            throw new RuntimeException('Esta venta no está en Sistrack.');
+            throw new RuntimeException('Esta venta no está en '.courier_name().'.');
         }
 
         $sale->loadMissing(['customer', 'seller', 'items.product', 'shippingCarrier']);
@@ -190,7 +199,7 @@ class SistrackSyncService
         }
         $carrier = $sale->shippingCarrier;
         if (! $carrier?->supportsSistrack()) {
-            throw new RuntimeException('La empresa de envío no tiene Sistrack.');
+            throw new RuntimeException('La empresa de envío no tiene '.courier_name().'.');
         }
 
         $this->client->useCarrier($carrier)->login();
@@ -203,7 +212,7 @@ class SistrackSyncService
             $recipientId = preg_match('/^\s*(\d+)/', $label, $m) ? $m[1] : null;
         }
         if (! filled($recipientId)) {
-            throw new RuntimeException('No se encontró el destinatario de la orden en Sistrack.');
+            throw new RuntimeException('No se encontró el destinatario de la orden en '.courier_name().'.');
         }
 
         $this->client->updateRecipient((string) $recipientId, $recipientPayload);
@@ -258,7 +267,7 @@ class SistrackSyncService
         $byCarrier = [];
         foreach ($sales as $sale) {
             if (! $sale->canSyncSistrackStatus()) {
-                $skipped[] = ['sale' => $sale, 'reason' => 'No enviada a Sistrack o anulada'];
+                $skipped[] = ['sale' => $sale, 'reason' => 'No enviada a '.courier_name().' o anulada'];
 
                 continue;
             }
@@ -272,7 +281,7 @@ class SistrackSyncService
             $carrier = $first->shippingCarrier;
             if (! $carrier?->supportsSistrack()) {
                 foreach ($carrierSales as $sale) {
-                    $skipped[] = ['sale' => $sale, 'reason' => 'Empresa sin Sistrack'];
+                    $skipped[] = ['sale' => $sale, 'reason' => 'Empresa sin '.courier_name()];
                 }
 
                 continue;
@@ -289,6 +298,12 @@ class SistrackSyncService
             }
 
             foreach ($carrierSales as $sale) {
+                if ($this->isLegacyForCurrentProvider($sale->courier_provider)) {
+                    $skipped[] = ['sale' => $sale, 'reason' => 'Enviada al Sistrack anterior (antes de T&T)'];
+
+                    continue;
+                }
+
                 try {
                     $result = $this->syncOneStatus($sale, ensureLogin: false);
                     if ($result['changed']) {
@@ -311,17 +326,21 @@ class SistrackSyncService
     public function syncOneStatus(Sale $sale, bool $ensureLogin = true): array
     {
         if (! $sale->canSyncSistrackStatus()) {
-            throw new RuntimeException('Esta venta no se puede sincronizar con Sistrack.');
+            throw new RuntimeException('Esta venta no se puede sincronizar con '.courier_name().'.');
         }
 
         $sale->loadMissing('shippingCarrier');
         $carrier = $sale->shippingCarrier;
         if (! $carrier?->supportsSistrack()) {
-            throw new RuntimeException('La empresa de envío no tiene Sistrack.');
+            throw new RuntimeException('La empresa de envío no tiene '.courier_name().'.');
         }
 
         if ($ensureLogin) {
             $this->client->useCarrier($carrier)->login();
+        }
+
+        if ($this->isLegacyForCurrentProvider($sale->courier_provider)) {
+            throw new RuntimeException('Esta venta se envió al Sistrack anterior, antes de la migración a T&T. Actualiza el estado a mano o usa «Reenviar» para crearla en T&T.');
         }
 
         $resolved = $this->resolveSistrackOrderForSale($sale);
@@ -340,6 +359,10 @@ class SistrackSyncService
             'sistrack_order_id' => $sale->number,
             'sistrack_shipping_status' => $rawStored,
             'sistrack_status_synced_at' => now(),
+            ...($this->client->isTnt() ? array_filter([
+                'courier_tracking_code' => isset($order['fields']['tracking_code']) ? (string) $order['fields']['tracking_code'] : null,
+                'courier_tracking_url' => $order['fields']['tracking_url'] ?? null,
+            ]) : []),
         ]);
 
         $changed = false;
@@ -445,6 +468,71 @@ class SistrackSyncService
     }
 
     /**
+     * PDF de etiquetas T&T para ventas ya enviadas.
+     *
+     * @param  Collection<int, Sale>  $sales
+     */
+    public function labelsPdf(Collection $sales, string $size): string
+    {
+        $printable = $sales
+            ->filter(fn (Sale $sale) => $sale->hasSistrackLabel() && $sale->courier_provider === SistrackClient::PROVIDER_TNT)
+            ->values();
+        if ($printable->isEmpty()) {
+            throw new RuntimeException('Ninguna de las ventas seleccionadas está creada en T&T todavía.');
+        }
+
+        $printable->each->loadMissing('shippingCarrier');
+        if ($printable->pluck('shipping_carrier_id')->unique()->count() > 1) {
+            throw new RuntimeException('Selecciona ventas de una sola empresa de envío.');
+        }
+
+        $carrier = $printable->first()->shippingCarrier;
+        if (! $carrier?->supportsSistrack() || ! $carrier->usesTnt()) {
+            throw new RuntimeException('La empresa de envío no está conectada a T&T.');
+        }
+
+        return $this->client->useCarrier($carrier)->labelsPdf(
+            $printable->pluck('sistrack_external_id')->all(),
+            $size,
+        );
+    }
+
+    /**
+     * Código de tracking y enlace público de T&T para guardarlos en el registro.
+     *
+     * @param  array<string, mixed>  $known
+     * @return array<string, string>
+     */
+    private function tntTracking(string $externalId, array $known = []): array
+    {
+        if (! $this->client->isTnt()) {
+            return [];
+        }
+
+        $code = $known['tracking_code'] ?? null;
+        $url = $known['tracking_url'] ?? null;
+        if (! $code || ! $url) {
+            try {
+                $fields = $this->client->getOrder($externalId)['fields'];
+                $code = $code ?: ($fields['tracking_code'] ?? null);
+                $url = $url ?: ($fields['tracking_url'] ?? null);
+            } catch (Throwable) {
+                // Sin tracking no se bloquea el envío; se completa en la próxima sincronización.
+            }
+        }
+
+        return array_filter([
+            'courier_tracking_code' => $code !== null ? (string) $code : null,
+            'courier_tracking_url' => $url,
+        ]);
+    }
+
+    private function isLegacyForCurrentProvider(?string $provider): bool
+    {
+        return $this->client->isTnt() && $provider === SistrackClient::PROVIDER_SISTRACK;
+    }
+
+    /**
      * Map Sistrack shipping_status (label or numeric code) to local sale status.
      *
      * Sistrack codes: 1 CREADO, 2 RECOLECTADO, 3 EN BODEGA, 4 EN RUTA, 8 ENTREGADO, 9 DEVOLUCION
@@ -488,7 +576,7 @@ class SistrackSyncService
         return array_filter([
             'id_number' => null,
             'name' => (string) ($customer?->name ?? 'Sin nombre'),
-            'phone' => (string) ($customer?->phone ?? ''),
+            'phone' => PhoneNumbers::primary($customer?->phone) ?? '',
             'email' => (string) ($customer?->email ?? ''),
             'address_line_1' => (string) ($customer?->address ?? 'Sin dirección'),
             'address_line_2' => null,
@@ -517,15 +605,25 @@ class SistrackSyncService
             default => 'Cash',
         };
 
-        $observations = trim((string) ($sale->notes ?: 'Enviado desde ROLO CRM'));
+        $observations = PhoneNumbers::appendSecondaryToNotes(
+            (string) ($sale->notes ?: 'Enviado desde ROLO CRM'),
+            $sale->customer?->phone,
+        );
         if ($sale->isPaidBeforeShipping()) {
-            $observations = trim($observations."\nPagado por transferencia. Cobrar $0.00.");
+            $observations = trim($observations."\nPagado. Cobrar $0.00.");
         }
 
         return [
             'order_id' => $sale->number,
             'sender_id' => $this->client->senderId(),
             'Recipient' => (int) $recipientId,
+            'delivery_type' => $sale->tntDeliveryType(),
+            'origin_agency_id' => $sale->isAgencyToAgency()
+                ? (int) ($sale->tnt_origin_agency_id ?: config('tnt.default_origin_agency_id'))
+                : null,
+            'destination_agency_id' => $sale->isAgencyToAgency()
+                ? (int) $sale->tnt_destination_agency_id
+                : null,
             'description' => $description,
             'weight' => number_format($weight, 2, '.', ''),
             'declared_value' => number_format($sale->sistrackCollectAmount(), 2, '.', ''),

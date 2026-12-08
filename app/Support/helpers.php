@@ -27,6 +27,25 @@ if (! function_exists('price_with_vat')) {
     }
 }
 
+if (! function_exists('courier_name')) {
+    /**
+     * Nombre del sistema del courier conectado ("T&T" tras la migración de Express, o "Sistrack").
+     */
+    function courier_name(?\App\Models\ShippingCarrier $carrier = null): string
+    {
+        if ($carrier) {
+            return $carrier->courierName();
+        }
+
+        static $name = null;
+
+        return $name ??= \App\Models\ShippingCarrier::query()
+            ->where('sistrack_enabled', true)
+            ->orderBy('id')
+            ->first()?->courierName() ?? 'Sistrack';
+    }
+}
+
 if (! function_exists('price_without_vat')) {
     function price_without_vat(float|int|string|null $amountWithVat): float
     {

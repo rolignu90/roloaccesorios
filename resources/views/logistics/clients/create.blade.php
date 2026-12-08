@@ -6,7 +6,7 @@
 <div class="topbar">
     <div>
         <h1>Nueva empresa logística</h1>
-        <p class="muted">Define su comisión; el flete y 2.5% Sistrack salen del courier</p>
+        <p class="muted">Define su comisión; el flete y 2.5% {{ courier_name() }} salen del courier</p>
     </div>
     <a class="btn btn-secondary" href="{{ route('logistics.clients.index') }}">Volver</a>
 </div>

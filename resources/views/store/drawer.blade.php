@@ -31,15 +31,39 @@
 
 <div class="toolbar">
     <a href="{{ route('store.pos') }}">Volver al POS</a>
-    <button type="button" class="secondary" onclick="window.print()">Abrir otra vez</button>
+    <button type="button" class="secondary" id="drawer-again">Abrir otra vez</button>
 </div>
-<p class="help">La gaveta se abre cuando la impresora de tickets termina de imprimir. Si no se abrió, revisa que la impresora POS-80 esté seleccionada y que en su driver esté activo «Cash Drawer: After Printing».</p>
+<p class="help" id="drawer-status" hidden></p>
+<p class="help">Con el agente de caja instalado la gaveta se abre directo, sin imprimir. Sin el agente, se abre cuando la impresora de tickets termina de imprimir. Si no se abrió, revisa que la impresora POS-80 esté seleccionada y que en su driver esté activo «Cash Drawer: After Printing». Para no ver el diálogo de impresión, sigue <a href="{{ route('store.print-help') }}">Impresión directa en caja</a>.</p>
 
 <script>
-    window.addEventListener('load', () => {
-        window.addEventListener('afterprint', () => { window.location.href = @json(route('store.pos')); }, { once: true });
-        setTimeout(() => window.print(), 150);
-    });
+    (() => {
+        const posUrl = @json(route('store.pos'));
+        const agentUrl = @json(rtrim(config('services.pos_agent.url'), '/'));
+        const status = document.getElementById('drawer-status');
+        const openDirect = () => fetch(agentUrl + '/drawer', { method: 'POST' })
+            .then((r) => r.ok ? r.json() : r.json().then((d) => Promise.reject(d)));
+        const printSlip = () => {
+            window.addEventListener('afterprint', () => { window.location.href = posUrl; }, { once: true });
+            setTimeout(() => window.print(), 150);
+        };
+        const open = () => openDirect()
+            .then(() => {
+                status.hidden = false;
+                status.textContent = 'Gaveta abierta ✓';
+                setTimeout(() => { window.location.href = posUrl; }, 700);
+            })
+            .catch((err) => {
+                if (err && err.error) {
+                    status.hidden = false;
+                    status.textContent = 'Agente: ' + err.error;
+                }
+                printSlip();
+            });
+
+        document.getElementById('drawer-again').addEventListener('click', open);
+        window.addEventListener('load', open);
+    })();
 </script>
 </body>
 </html>

@@ -26,10 +26,15 @@ class Navigation
                 self::item('Caja', [self::tab('Caja', 'store.cash.index', ['store.cash.*'], ['cash.manage', 'cash.view_all'])]),
             ]],
             ['label' => 'Ventas', 'items' => [
-                self::item('Ventas', [self::tab('Ventas', 'sales.sales.index', ['sales.sales.*'], ['sales.create', 'sales.view_all'])]),
+                self::item('Ventas', [
+                    self::tab('Ventas', 'sales.sales.index', ['sales.sales.*'], ['sales.create', 'sales.view_all']),
+                    self::tab('Control', 'sales.control.index', ['sales.control.*'], ['sales.create', 'sales.view_all']),
+                    self::tab('WhatsApp', 'sales.whatsapp.create', ['sales.whatsapp.*'], ['sales.create']),
+                ]),
                 self::item('Clientes', [self::tab('Clientes', 'sales.customers.index', ['sales.customers.*'], ['customers.manage'])]),
                 self::item('Vendedores', [
                     self::tab('Vendedores', 'sales.sellers.index', ['sales.sellers.*'], ['sellers.manage']),
+                    self::tab('Comisiones', 'sales.commissions.index', ['sales.commissions.*'], ['sellers.manage']),
                     self::tab('Liquidaciones', 'sales.seller-settlements.index', ['sales.seller-settlements.*'], ['sellers.manage']),
                 ]),
             ]],
@@ -41,9 +46,11 @@ class Navigation
                     ], ['inventory.view']),
                     self::tab('Combos', 'inventory.combos.index', ['inventory.combos.*'], ['inventory.view']),
                     self::tab('Precios masivos', 'inventory.products.bulk-prices', ['inventory.products.bulk-prices*'], ['inventory.manage']),
+                    self::tab('Promociones', 'inventory.products.bulk-promos', ['inventory.products.bulk-promos*'], ['inventory.manage']),
                     self::tab('Envío gratis', 'inventory.free-shipping.index', ['inventory.free-shipping.*'], ['inventory.manage']),
                 ]),
                 self::item('Stock', [
+                    self::tab('Decisiones', 'inventory.decisions.index', ['inventory.decisions.*'], ['inventory.view']),
                     self::tab('Entradas', 'inventory.stock.index', ['inventory.stock.*'], ['stock.manage']),
                     self::tab('Vendidos', 'inventory.sold.index', ['inventory.sold.*'], ['inventory.view']),
                     self::tab('Movimientos', 'inventory.movements.index', ['inventory.movements.*'], ['inventory.view']),

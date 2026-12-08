@@ -9,7 +9,7 @@
         <p class="muted">
             {{ $shipment->statusLabel() }}
             @if ($shipment->hasSistrackLabel())
-                · Ya está en Sistrack (guía {{ $shipment->sistrack_external_id }})
+                · Ya está en {{ $shipment->sentCourierName() }} (tracking {{ $shipment->customerTrackingCode() ?? $shipment->sistrack_external_id }})
             @endif
         </p>
     </div>
@@ -27,10 +27,10 @@
             <div class="card" style="margin:0;padding:.85rem 1rem;background:#f9fafb">
                 <label style="display:flex;align-items:center;gap:.5rem;font-weight:600">
                     <input type="checkbox" name="update_sistrack" value="1" @checked(old('update_sistrack'))>
-                    Actualizar también en Sistrack
+                    Actualizar también en {{ $shipment->sentCourierName() }}
                 </label>
                 <p class="muted" style="margin:.35rem 0 0;font-size:.85rem">
-                    Opcional. Si la marcas, se edita la misma orden en Sistrack (guía {{ $shipment->sistrack_external_id }}) con destinatario, dirección, descripción y COD; no se crea guía nueva. Si no la marcas, solo cambia aquí.
+                    Opcional. Si la marcas, se edita la misma orden en {{ $shipment->sentCourierName() }} (tracking {{ $shipment->customerTrackingCode() ?? $shipment->sistrack_external_id }}) con destinatario, dirección, descripción y COD; no se crea guía nueva. Si no la marcas, solo cambia aquí.
                     Si la etiqueta ya estaba impresa, vuelve a imprimirla.
                 </p>
             </div>

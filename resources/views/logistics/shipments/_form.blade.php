@@ -51,7 +51,7 @@
             @endforeach
         </select>
         @if ($lockCarrier)
-            <small class="muted">Ya está en Sistrack con esta empresa; no se puede cambiar.</small>
+            <small class="muted">Ya está en {{ $shipment->sentCourierName() }} con esta empresa; no se puede cambiar.</small>
         @endif
     </div>
 </div>
@@ -69,10 +69,10 @@
 
 <div class="card" id="preview-box" style="margin:0 0 1rem;padding:1rem;background:#f9fafb">
     <strong>Vista previa liquidación</strong>
-    <p class="muted" style="margin:.35rem 0 .75rem">COD − comisión Sistrack − flete − tu comisión = a devolver</p>
+    <p class="muted" style="margin:.35rem 0 .75rem">COD − comisión {{ courier_name() }} − flete − tu comisión = a devolver</p>
     <div class="meta" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:0">
         <div class="card" style="margin:0">COD<strong id="pv-cod">—</strong></div>
-        <div class="card" style="margin:0">Sistrack<strong id="pv-sistrack">—</strong></div>
+        <div class="card" style="margin:0">{{ courier_name() }}<strong id="pv-sistrack">—</strong></div>
         <div class="card" style="margin:0">Flete<strong id="pv-shipping">—</strong></div>
         <div class="card" style="margin:0">Tu comisión<strong id="pv-service">—</strong></div>
         <div class="card" style="margin:0">A devolver<strong id="pv-payable" style="color:var(--signal)">—</strong></div>
@@ -96,8 +96,8 @@
         <input id="recipient_name" type="text" name="recipient_name" value="{{ old('recipient_name', $shipment?->recipient_name) }}" required autocomplete="off">
     </div>
     <div class="field">
-        <label for="recipient_phone">Teléfono</label>
-        <input id="recipient_phone" type="text" name="recipient_phone" value="{{ old('recipient_phone', $shipment?->recipient_phone) }}" autocomplete="off">
+        <label for="recipient_phone">Teléfono *</label>
+        <input id="recipient_phone" type="text" name="recipient_phone" value="{{ old('recipient_phone', $shipment?->recipient_phone) }}" autocomplete="off" inputmode="tel" required>
     </div>
 </div>
 
@@ -132,10 +132,10 @@
 </div>
 
 <div class="field">
-    <label for="notes">Notas / observaciones Sistrack</label>
+    <label for="notes">Notas / observaciones {{ courier_name() }}</label>
     <textarea id="notes" name="notes">{{ old('notes', $shipment?->notes) }}</textarea>
     @if ($editing && $shipment->hasSistrackLabel())
-        <small class="muted">Sistrack no permite editar las observaciones de una orden ya creada; este cambio solo queda aquí.</small>
+        <small class="muted">{{ $shipment->sentCourierName() }} no permite editar las observaciones de una orden ya creada; este cambio solo queda aquí.</small>
     @endif
 </div>
 

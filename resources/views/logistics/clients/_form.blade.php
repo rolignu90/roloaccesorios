@@ -53,7 +53,7 @@
         @foreach ($carriers as $carrier)
             <option value="{{ $carrier->id }}" @selected((string) old('default_shipping_carrier_id', $client?->default_shipping_carrier_id) === (string) $carrier->id)>
                 {{ $carrier->name }}
-                @if ($carrier->sistrack_enabled) · Sistrack @endif
+                @if ($carrier->sistrack_enabled) · {{ $carrier->courierName() }} @endif
                 · {{ $carrier->rateSummary() }}
             </option>
         @endforeach

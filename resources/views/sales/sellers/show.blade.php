@@ -40,10 +40,10 @@
         </p>
         @if ($seller->isInternal())
             <p><strong>Salario base:</strong> {{ $seller->salary_amount !== null ? money($seller->salary_amount) : '—' }}</p>
-            <p><strong>Comisión:</strong> {{ $seller->commission_percent !== null ? number_format((float) $seller->commission_percent, 2).'%' : '—' }}</p>
         @else
             <p class="muted">Liquidación: margen real c/IVA − costo de devoluciones.</p>
         @endif
+        <p><strong>Comisión:</strong> {{ $seller->commissionSummary() }}</p>
         <p><strong>Teléfono:</strong> {{ $seller->phone ?: '—' }}</p>
         <p><strong>Email:</strong> {{ $seller->email ?: '—' }}</p>
         <p><strong>Notas:</strong> {{ $seller->notes ?: '—' }}</p>

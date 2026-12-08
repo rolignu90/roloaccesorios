@@ -743,6 +743,27 @@
             table { min-width: 480px; }
         }
     </style>
+    <script>
+        // Barcode scanners send US key codes; with a Spanish (Latin America) layout on Windows the "-" key arrives as "'".
+        (() => {
+            let last = 0;
+            window.addEventListener('keydown', (e) => {
+                const now = performance.now();
+                const gap = now - last;
+                last = now;
+                if (e.key !== "'" || gap > 30 || e.ctrlKey || e.metaKey || e.altKey) return;
+                const el = e.target;
+                if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+                try {
+                    el.setRangeText('-', el.selectionStart, el.selectionEnd, 'end');
+                } catch (_) {
+                    return;
+                }
+                e.preventDefault();
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            }, true);
+        })();
+    </script>
 </head>
 <body>
 <button class="nav-backdrop" type="button" data-nav-backdrop aria-label="Cerrar menú"></button>

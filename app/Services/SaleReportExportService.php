@@ -89,14 +89,7 @@ class SaleReportExportService
             ->visibleTo($request->user())
             ->when($request->boolean('stuck_in_transit'), fn ($q) => $q->stuckInTransit(7))
             ->when($request->boolean('pending_sync'), fn ($q) => $q->pendingSistrackStatusSync())
-            ->when($request->filled('q'), function ($query) use ($request) {
-                $term = $request->string('q')->toString();
-                $query->where(function ($inner) use ($term) {
-                    $inner->where('number', 'like', "%{$term}%")
-                        ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', "%{$term}%"))
-                        ->orWhereHas('seller', fn ($s) => $s->where('name', 'like', "%{$term}%"));
-                });
-            })
+            ->when($request->filled('q'), fn ($query) => $query->search($request->string('q')->toString()))
             ->when(
                 $request->filled('status'),
                 fn ($q) => $q->where('status', $request->string('status')),
@@ -117,7 +110,15 @@ class SaleReportExportService
                 } elseif ($shipping === 'without') {
                     $query->where('has_shipping', false);
                 }
-            });
+            })
+            ->when($request->filled('shipping_carrier_id'), function ($query) use ($request) {
+                $query->where('has_shipping', true)
+                    ->where('shipping_carrier_id', $request->integer('shipping_carrier_id'));
+            })
+            ->when(
+                array_key_exists($request->string('tnt_delivery_type')->toString(), \App\Support\TntAgencies::TYPE_LABELS),
+                fn ($q) => $q->where('tnt_delivery_type', $request->string('tnt_delivery_type')->toString())
+            );
     }
 
     /**

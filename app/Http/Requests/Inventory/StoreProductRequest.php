@@ -2,13 +2,15 @@
 
 namespace App\Http\Requests\Inventory;
 
+use App\Http\Requests\Inventory\Concerns\NormalizesProductChannelPromos;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StoreProductRequest extends FormRequest
 {
+    use NormalizesProductChannelPromos;
+
     public function authorize(): bool
     {
         return true;
@@ -24,18 +26,7 @@ class StoreProductRequest extends FormRequest
             'weight' => ['nullable', 'numeric', 'min:0'],
             'sale_price_with_vat' => ['required', 'numeric', 'min:0'],
             'wholesale_price_with_vat' => ['nullable', 'numeric', 'min:0'],
-            'promo_active' => ['sometimes', 'boolean'],
-            'promo_type' => [
-                'nullable',
-                Rule::requiredIf(fn () => $this->boolean('promo_active')),
-                Rule::in([Product::PROMO_AMOUNT, Product::PROMO_PERCENT]),
-            ],
-            'promo_value' => [
-                'nullable',
-                Rule::requiredIf(fn () => $this->boolean('promo_active')),
-                'numeric',
-                'min:0',
-            ],
+            ...$this->channelPromoRules(),
             'min_stock' => ['required', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
             'free_shipping' => ['sometimes', 'boolean'],
@@ -54,22 +45,12 @@ class StoreProductRequest extends FormRequest
             'suppliers.*.supplier_id.distinct' => 'No puedes repetir el mismo proveedor en un producto.',
             'suppliers.*.purchase_price.required_with' => 'Cada proveedor debe tener su precio de compra en USD.',
             'sale_price_with_vat.required' => 'Indica el precio de venta con IVA.',
-            'promo_type.required' => 'Elige si la promo es por monto o porcentaje.',
-            'promo_value.required' => 'Indica el valor de la promoción.',
         ];
     }
 
     public function withValidator(Validator $validator): void
     {
-        $validator->after(function (Validator $validator) {
-            if (! $this->boolean('promo_active')) {
-                return;
-            }
-
-            if ($this->input('promo_type') === Product::PROMO_PERCENT && (float) $this->input('promo_value') > 100) {
-                $validator->errors()->add('promo_value', 'El porcentaje de promoción no puede ser mayor a 100.');
-            }
-        });
+        $validator->after(fn (Validator $validator) => $this->validateChannelPromos($validator));
     }
 
     protected function prepareForValidation(): void
@@ -86,19 +67,14 @@ class StoreProductRequest extends FormRequest
             ->values()
             ->all();
 
-        $promoActive = $this->boolean('promo_active');
-
-        $this->merge([
+        $this->merge(array_merge($this->channelPromoPayload(), [
             'is_active' => $this->boolean('is_active'),
-            'promo_active' => $promoActive,
             'free_shipping' => $this->boolean('free_shipping'),
             'on_demand' => $this->boolean('on_demand'),
             'is_favorite' => $this->boolean('is_favorite'),
-            'promo_type' => $promoActive ? $this->input('promo_type') : null,
-            'promo_value' => $promoActive ? $this->input('promo_value') : null,
             'code' => strtoupper(trim((string) $this->input('code'))),
             'suppliers' => $suppliers,
-        ]);
+        ]));
     }
 
     public function validated($key = null, $default = null): mixed
@@ -116,12 +92,6 @@ class StoreProductRequest extends FormRequest
             ? null
             : price_without_vat($wholesale);
 
-        if (! ($data['promo_active'] ?? false)) {
-            $data['promo_type'] = null;
-            $data['promo_value'] = null;
-            $data['promo_active'] = false;
-        }
-
-        return $data;
+        return Product::legacyPromoFromChannels($data);
     }
 }

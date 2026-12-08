@@ -73,7 +73,7 @@
     <div class="card" style="margin-bottom:1rem">
         <p class="muted" style="margin-top:0">{{ $preview['formula'] }}</p>
         <p>COD entregados: {{ money($preview['collect_total']) }}</p>
-        <p>− Comisión Sistrack: {{ money($preview['carrier_commission_total']) }}</p>
+        <p>− Comisión {{ courier_name() }}: {{ money($preview['carrier_commission_total']) }}</p>
         <p>− Flete entregados: {{ money($preview['delivered_shipping_total']) }}</p>
         <p>− Tu comisión: {{ money($preview['service_commission_total']) }}</p>
         <p>= Entregados: {{ money($preview['delivered_due']) }}</p>
@@ -90,7 +90,7 @@
                         <th>Número</th>
                         <th>Destinatario</th>
                         <th>COD</th>
-                        <th>Sistrack</th>
+                        <th>{{ courier_name() }}</th>
                         <th>Flete</th>
                         <th>Comisión</th>
                         <th>A pagar</th>

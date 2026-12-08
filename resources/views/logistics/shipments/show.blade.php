@@ -10,6 +10,7 @@
     $sistrackActions = $canCreate && ($shipment->canResendToSistrack() || $shipment->canSyncSistrackStatus());
     $statusActions = ($canCreate && $shipment->canMarkDelivered()) || ($canVoidPerm && $shipment->canMarkReturned());
     $voidAction = $canVoidPerm && $shipment->canVoid();
+    $courier = $shipment->isSistrackSent() ? $shipment->sentCourierName() : courier_name($shipment->shippingCarrier);
 @endphp
 <div class="topbar">
     <div>
@@ -21,7 +22,7 @@
         </p>
     </div>
     <div class="actions">
-        @if ($shipment->hasSistrackLabel())
+        @if ($shipment->hasCourierLabel())
             @php $labelSize = request()->cookie('sistrack_label_size', \App\Services\SistrackClient::LABEL_DEFAULT_SIZE); @endphp
             <form method="GET" action="{{ route('logistics.shipments.sistrack-label', $shipment) }}" target="_blank" style="display:flex;gap:.4rem;align-items:center">
                 <select name="size" data-no-search aria-label="Tamaño de etiqueta" style="width:auto">
@@ -29,13 +30,13 @@
                         <option value="{{ $value }}" @selected($labelSize === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
-                <button class="btn" type="submit">Etiqueta Sistrack</button>
+                <button class="btn" type="submit">Etiqueta {{ $courier }}</button>
             </form>
         @endif
         @if ($canCreate && $shipment->canSendToSistrack())
             <form method="POST" action="{{ route('logistics.shipments.send-sistrack.one', $shipment) }}">
                 @csrf
-                <button class="btn" type="submit">Enviar a Sistrack</button>
+                <button class="btn" type="submit">Enviar a {{ $courier }}</button>
             </form>
         @endif
         @if ($canCreate && $shipment->canEdit())
@@ -47,7 +48,7 @@
                 <summary class="btn btn-secondary">Más acciones ▾</summary>
                 <div class="action-menu-panel">
                     @if ($sistrackActions)
-                        <div class="action-menu-label">Sistrack</div>
+                        <div class="action-menu-label">{{ $courier }}</div>
                         @if ($shipment->canSyncSistrackStatus())
                             <form method="POST" action="{{ route('logistics.shipments.sync-sistrack-status.one', $shipment) }}">
                                 @csrf
@@ -55,7 +56,7 @@
                             </form>
                         @endif
                         @if ($shipment->canResendToSistrack())
-                            <form method="POST" action="{{ route('logistics.shipments.resend-sistrack.one', $shipment) }}" onsubmit="return confirm('¿Reenviar a Sistrack?\n\nSe crea una orden NUEVA en Sistrack (guía nueva).')">
+                            <form method="POST" action="{{ route('logistics.shipments.resend-sistrack.one', $shipment) }}" onsubmit="return confirm(@js('¿Reenviar a '.courier_name($shipment->shippingCarrier).'?'."\n\n".'Se crea una orden NUEVA en '.courier_name($shipment->shippingCarrier).' (guía nueva).'))">
                                 @csrf
                                 <button type="submit">Reenviar (guía nueva)</button>
                             </form>
@@ -83,7 +84,7 @@
                         @php
                             $voidMsg = '¿Cancelar este envío?\n\nQueda anulado: no cuenta en liquidaciones ni se cobra flete.';
                             if ($shipment->hasSistrackLabel()) {
-                                $voidMsg .= '\n\nOJO: ya está en Sistrack. Esto no cancela la guía allá; cancélala también en Sistrack.';
+                                $voidMsg .= '\n\nOJO: ya está en '.$courier.'. Esto no cancela la guía allá; cancélala también en '.$courier.'.';
                             }
                         @endphp
                         @if ($sistrackActions || $statusActions)<div class="action-menu-sep"></div>@endif
@@ -100,7 +101,7 @@
 
 <div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
     <div class="card">COD<strong>{{ money($shipment->collect_amount) }}</strong></div>
-    <div class="card">Comisión Sistrack<strong>{{ money($shipment->carrier_commission_amount) }}</strong></div>
+    <div class="card">Comisión {{ courier_name($shipment->shippingCarrier) }}<strong>{{ money($shipment->carrier_commission_amount) }}</strong></div>
     <div class="card">Flete<strong>{{ money($shipment->carrier_shipping_cost) }}</strong></div>
     <div class="card">Tu comisión<strong>{{ money($shipment->service_commission) }}</strong></div>
     <div class="card">A devolver<strong style="color:var(--signal)">{{ money($shipment->payable_to_client) }}</strong></div>
@@ -119,11 +120,20 @@
         @endif
     </div>
     <div class="card">
-        <h2 style="margin-top:0;font-size:1.05rem">Sistrack / courier</h2>
+        <h2 style="margin-top:0;font-size:1.05rem">{{ $courier }} / courier</h2>
         <p>Courier: <strong>{{ $shipment->shippingCarrier?->name }}</strong></p>
-        <p>Estado Sistrack: <strong>{{ $shipment->sistrack_status }}</strong></p>
+        <p>Estado {{ $courier }}: <strong>{{ $shipment->sistrack_status }}</strong></p>
         <p>Shipping status: {{ $shipment->sistrack_shipping_status ?: '—' }}</p>
-        <p>External ID: {{ $shipment->sistrack_external_id ?: '—' }}</p>
+        <div style="margin:.75rem 0">
+            @include('partials.courier-tracking', [
+                'code' => $shipment->customerTrackingCode(),
+                'url' => $shipment->courier_provider === 'tnt' ? $shipment->courier_tracking_url : null,
+                'courier' => $shipment->sentCourierName(),
+            ])
+        </div>
+        @if ($shipment->courier_provider === 'tnt' && $shipment->sistrack_external_id)
+            <p class="muted" style="font-size:.8rem">ID interno T&amp;T: {{ $shipment->sistrack_external_id }}</p>
+        @endif
         @if ($shipment->sistrack_last_error)
             <p style="color:#991b1b">{{ $shipment->sistrack_last_error }}</p>
         @endif

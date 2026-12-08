@@ -109,52 +109,61 @@
     </p>
 </div>
 
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb" data-promo-box>
-    <div class="topbar" style="margin-bottom:.75rem">
-        <div>
-            <strong>Precio de promoción</strong>
-            <p class="muted" style="margin:.25rem 0 0">Opcional. Puede ser un precio fijo (monto c/IVA) o un descuento en porcentaje.</p>
-        </div>
-        <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
-            <input type="hidden" name="promo_active" value="0">
-            <input type="checkbox" name="promo_active" value="1" id="promo_active" @checked(old('promo_active', $product?->promo_active)) data-promo-toggle>
-            Activar promo
-        </label>
+<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
+    <div>
+        <strong>Promociones por canal</strong>
+        <p class="muted" style="margin:.25rem 0 0">Cada canal puede tener su propio precio o % de descuento. Si un canal no tiene promo, cobra el precio de venta.</p>
     </div>
-    <div class="grid-2" data-promo-fields>
-        <div class="field">
-            <label for="promo_type">Tipo</label>
-            <select id="promo_type" name="promo_type" data-promo-type>
-                <option value="amount" @selected(old('promo_type', $product?->promo_type ?? 'amount') === 'amount')>Monto (precio promo c/IVA)</option>
-                <option value="percent" @selected(old('promo_type', $product?->promo_type) === 'percent')>Porcentaje de descuento</option>
-            </select>
-        </div>
-        <div class="field">
-            <label for="promo_value" data-promo-value-label>
-                @if (old('promo_type', $product?->promo_type ?? 'amount') === 'percent')
-                    Descuento (%)
-                @else
-                    Precio promo c/IVA (USD)
-                @endif
+    @foreach ([
+        'store' => 'Tienda / HUB',
+        'shipping' => 'Envíos',
+        'web' => 'Tienda web',
+    ] as $channel => $channelLabel)
+        @php
+            $flag = "promo_{$channel}";
+            $typeKey = "promo_{$channel}_type";
+            $valueKey = "promo_{$channel}_value";
+            $on = filter_var(old($flag, $product?->{$flag} ?? false), FILTER_VALIDATE_BOOLEAN);
+            $type = old($typeKey, $product?->{$typeKey} ?? 'amount');
+            $value = old($valueKey, $product?->{$valueKey});
+        @endphp
+        <div class="card" style="margin:.75rem 0 0;padding:.85rem;background:#fff" data-promo-row>
+            <label style="display:flex;align-items:center;gap:.4rem;font-weight:500;margin:0 0 .65rem">
+                <input type="hidden" name="{{ $flag }}" value="0">
+                <input type="checkbox" name="{{ $flag }}" value="1" @checked($on) data-promo-row-toggle>
+                {{ $channelLabel }}
             </label>
-            <input
-                id="promo_value"
-                type="number"
-                min="0"
-                step="0.01"
-                name="promo_value"
-                value="{{ old('promo_value', $product?->promo_value) }}"
-                data-promo-value
-            >
-            <p class="muted" style="margin:.35rem 0 0" data-promo-hint>
-                @if (old('promo_type', $product?->promo_type ?? 'amount') === 'percent')
-                    Se aplica sobre el precio de venta con IVA.
-                @else
-                    Este será el precio de venta con IVA mientras la promo esté activa.
-                @endif
-            </p>
+            <div class="grid-2" data-promo-row-fields>
+                <div class="field" style="margin:0">
+                    <label for="{{ $typeKey }}">Tipo</label>
+                    <select id="{{ $typeKey }}" name="{{ $typeKey }}" data-promo-row-type data-no-search>
+                        <option value="amount" @selected($type === 'amount')>Monto (precio promo c/IVA)</option>
+                        <option value="percent" @selected($type === 'percent')>Porcentaje de descuento</option>
+                    </select>
+                    @error($typeKey)
+                        <p class="muted" style="margin:.35rem 0 0;color:#b45309">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="field" style="margin:0">
+                    <label for="{{ $valueKey }}" data-promo-row-value-label>
+                        {{ $type === 'percent' ? 'Descuento (%)' : 'Precio promo c/IVA (USD)' }}
+                    </label>
+                    <input
+                        id="{{ $valueKey }}"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        name="{{ $valueKey }}"
+                        value="{{ $value }}"
+                        data-promo-row-value
+                    >
+                    @error($valueKey)
+                        <p class="muted" style="margin:.35rem 0 0;color:#b45309">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
         </div>
-    </div>
+    @endforeach
 </div>
 
 <div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
@@ -289,40 +298,34 @@
 })();
 
 (() => {
-    const toggle = document.querySelector('[data-promo-toggle]');
-    const fields = document.querySelector('[data-promo-fields]');
-    const typeSelect = document.querySelector('[data-promo-type]');
-    const valueLabel = document.querySelector('[data-promo-value-label]');
-    const hint = document.querySelector('[data-promo-hint]');
-    const valueInput = document.querySelector('[data-promo-value]');
+    document.querySelectorAll('[data-promo-row]').forEach((row) => {
+        const toggle = row.querySelector('[data-promo-row-toggle]');
+        const fields = row.querySelector('[data-promo-row-fields]');
+        const typeSelect = row.querySelector('[data-promo-row-type]');
+        const valueLabel = row.querySelector('[data-promo-row-value-label]');
+        const valueInput = row.querySelector('[data-promo-row-value]');
 
-    const syncTypeLabels = () => {
-        const isPercent = typeSelect?.value === 'percent';
-        if (valueLabel) {
-            valueLabel.textContent = isPercent ? 'Descuento (%)' : 'Precio promo c/IVA (USD)';
-        }
-        if (hint) {
-            hint.textContent = isPercent
-                ? 'Se aplica sobre el precio de venta con IVA.'
-                : 'Este será el precio de venta con IVA mientras la promo esté activa.';
-        }
-        if (valueInput) {
-            valueInput.max = isPercent ? '100' : '';
-            valueInput.step = isPercent ? '0.01' : '0.01';
-        }
-    };
+        const sync = () => {
+            const on = !!toggle?.checked;
+            fields?.querySelectorAll('select, input').forEach((el) => {
+                el.disabled = !on;
+                if (el.tomselect) {
+                    on ? el.tomselect.enable() : el.tomselect.disable();
+                }
+            });
+            if (fields) fields.style.opacity = on ? '1' : '.55';
+            const isPercent = typeSelect?.value === 'percent';
+            if (valueLabel) {
+                valueLabel.textContent = isPercent ? 'Descuento (%)' : 'Precio promo c/IVA (USD)';
+            }
+            if (valueInput) {
+                valueInput.max = isPercent ? '100' : '';
+            }
+        };
 
-    const syncEnabled = () => {
-        const on = !!toggle?.checked;
-        fields?.querySelectorAll('select, input').forEach((el) => {
-            el.disabled = !on;
-        });
-        if (fields) fields.style.opacity = on ? '1' : '.55';
-    };
-
-    toggle?.addEventListener('change', syncEnabled);
-    typeSelect?.addEventListener('change', syncTypeLabels);
-    syncTypeLabels();
-    syncEnabled();
+        toggle?.addEventListener('change', sync);
+        typeSelect?.addEventListener('change', sync);
+        sync();
+    });
 })();
 </script>

@@ -11,6 +11,7 @@
     <div class="actions">
         <a class="btn btn-secondary" href="{{ route('accounting.dashboard') }}">Resumen</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard') }}">Resultado</a>
+        <a class="btn btn-secondary" href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Por entrega</a>
         <a class="btn btn-secondary" href="{{ route('costs.margins') }}">Márgenes</a>
     </div>
 </div>

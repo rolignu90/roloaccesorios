@@ -20,7 +20,7 @@
         <div class="field">
             <label style="display:flex;align-items:center;gap:.5rem;font-weight:500">
                 <input type="checkbox" name="send_to_sistrack" value="1" @checked(old('send_to_sistrack', true))>
-                Enviar a Sistrack al guardar
+                Enviar a {{ courier_name() }} al guardar
             </label>
         </div>
 

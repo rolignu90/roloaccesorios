@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Consignment;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Sale;
 use App\Models\Seller;
 use App\Models\SellerSettlement;
@@ -16,6 +18,8 @@ use RuntimeException;
 
 class SellerSettlementService
 {
+    public const COMMISSION_EXPENSE_CATEGORY = 'Comisiones de venta';
+
     public function __construct(
         private ConsignmentService $consignments,
     ) {}
@@ -104,7 +108,7 @@ class SellerSettlementService
         Carbon $from,
         Carbon $to,
         ?float $salaryOverride = null,
-        ?float $commissionPercentOverride = null,
+        ?float $commissionValueOverride = null,
         ?float $applyToConsignments = null,
     ): array {
         $sales = $this->unsettleRevenueSalesQuery($seller->id, $from, $to)->with('customer')->orderBy('sold_at')->get();
@@ -119,26 +123,34 @@ class SellerSettlementService
         $returnsCost = round($returnsCogs + $returnsCarrier, 2);
 
         $salary = 0.0;
-        $commissionPercent = null;
+        $commissionType = null;
+        $commissionValue = null;
         $commissionBase = 0.0;
         $commissionAmount = 0.0;
-        $amountDue = 0.0;
-        $formula = '';
+
+        if ($seller->commission_enabled) {
+            $commissionType = $seller->commission_type ?: Seller::COMMISSION_PERCENT;
+            $commissionValue = round($commissionValueOverride ?? (float) $seller->commission_value, 2);
+            $commission = Seller::calculateCommission($commissionType, $commissionValue, $sales->count(), $salesTotal);
+            $commissionBase = $commission['base'];
+            $commissionAmount = $commission['amount'];
+        }
+
+        $commissionFormula = match ($commissionType) {
+            Seller::COMMISSION_PERCENT => ' + comisión % sobre total de ventas c/IVA',
+            Seller::COMMISSION_PER_SALE => ' + comisión fija por venta entregada',
+            default => '',
+        };
 
         if ($seller->isExternal()) {
-            $amountDue = round($salesMargin - $returnsCost, 2);
-            $formula = 'Margen real c/IVA de ventas − (COGS devoluciones + costo envío/COD de devoluciones)';
+            $amountDue = round($salesMargin - $returnsCost + $commissionAmount, 2);
+            $formula = 'Margen real c/IVA de ventas − (COGS devoluciones + costo envío/COD de devoluciones)'.$commissionFormula;
         } else {
             $salary = $salaryOverride !== null
                 ? round($salaryOverride, 2)
                 : round((float) ($seller->salary_amount ?? 0), 2);
-            $commissionPercent = $commissionPercentOverride !== null
-                ? round($commissionPercentOverride, 2)
-                : ($seller->commission_percent !== null ? round((float) $seller->commission_percent, 2) : 0.0);
-            $commissionBase = $salesTotal;
-            $commissionAmount = round($commissionBase * ((float) $commissionPercent / 100), 2);
             $amountDue = round($salary + $commissionAmount, 2);
-            $formula = 'Salario del período + comisión % sobre total de ventas c/IVA';
+            $formula = 'Salario del período'.$commissionFormula;
         }
 
         $debt = $this->linkedConsignmentDebt($seller);
@@ -184,7 +196,9 @@ class SellerSettlementService
             'returns_carrier_cost' => $returnsCarrier,
             'returns_cost_total' => $returnsCost,
             'salary_amount' => $salary,
-            'commission_percent' => $commissionPercent,
+            'commission_type' => $commissionType,
+            'commission_value' => $commissionValue,
+            'commission_percent' => $commissionType === Seller::COMMISSION_PERCENT ? $commissionValue : null,
             'commission_base' => $commissionBase,
             'commission_amount' => $commissionAmount,
             'amount_due' => $amountDue,
@@ -219,8 +233,8 @@ class SellerSettlementService
             array_key_exists('salary_amount', $data) && $data['salary_amount'] !== null && $data['salary_amount'] !== ''
                 ? (float) $data['salary_amount']
                 : null,
-            array_key_exists('commission_percent', $data) && $data['commission_percent'] !== null && $data['commission_percent'] !== ''
-                ? (float) $data['commission_percent']
+            array_key_exists('commission_value', $data) && $data['commission_value'] !== null && $data['commission_value'] !== ''
+                ? (float) $data['commission_value']
                 : null,
             $apply,
         );
@@ -262,6 +276,8 @@ class SellerSettlementService
                 'returns_cost_total' => $preview['returns_cost_total'],
                 'salary_amount' => $preview['salary_amount'],
                 'commission_percent' => $preview['commission_percent'],
+                'commission_type' => $preview['commission_type'],
+                'commission_value' => $preview['commission_value'],
                 'commission_base' => $preview['commission_base'],
                 'commission_amount' => $preview['commission_amount'],
                 'amount_due' => $preview['amount_due'],
@@ -311,6 +327,27 @@ class SellerSettlementService
                 );
             }
 
+            if ((float) $settlement->commission_amount > 0.009) {
+                $category = ExpenseCategory::query()->firstOrCreate(
+                    ['name' => self::COMMISSION_EXPENSE_CATEGORY],
+                    ['is_active' => true]
+                );
+                $concept = \App\Models\ExpenseConcept::query()->firstOrCreate(
+                    ['name' => self::COMMISSION_EXPENSE_CATEGORY],
+                    ['expense_category_id' => $category->id, 'is_active' => true]
+                );
+                $expense = Expense::query()->create([
+                    'expense_category_id' => $category->id,
+                    'expense_concept_id' => $concept->id,
+                    'description' => 'Comisión '.$seller->name.' · '.$from->format('d/m/Y').' – '.$to->format('d/m/Y'),
+                    'amount' => $settlement->commission_amount,
+                    'expense_date' => $settlement->paid_at->toDateString(),
+                    'reference' => $settlement->number,
+                    'notes' => $settlement->sales_count.' ventas entregadas · '.$settlement->commissionLabel(),
+                ]);
+                $settlement->update(['expense_id' => $expense->id]);
+            }
+
             return $settlement->fresh(['seller.customer', 'linkedCustomer', 'items.sale.customer', 'consignmentPayments.consignment']);
         });
     }
@@ -324,9 +361,12 @@ class SellerSettlementService
         return DB::transaction(function () use ($settlement) {
             $this->consignments->reverseSellerSettlementPayments((int) $settlement->id);
 
+            $expense = $settlement->expense;
             $settlement->update([
                 'status' => SellerSettlement::STATUS_VOIDED,
+                'expense_id' => null,
             ]);
+            $expense?->delete();
 
             return $settlement->fresh(['seller.customer', 'linkedCustomer', 'items.sale.customer', 'consignmentPayments.consignment']);
         });
@@ -343,9 +383,60 @@ class SellerSettlementService
         return $prefix.str_pad((string) (((int) $max) + 1), 4, '0', STR_PAD_LEFT);
     }
 
-    private function unsettleRevenueSalesQuery(int $sellerId, Carbon $from, Carbon $to): Builder
+    /**
+     * Commission earned per seller in the period, split into already settled and pending,
+     * plus sales not yet delivered (they earn commission once delivered).
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function commissionOverview(Carbon $from, Carbon $to): Collection
     {
-        // Solo entregadas: confirmadas / en ruta no entran a la liquidación.
+        return Seller::query()
+            ->where('commission_enabled', true)
+            ->orderBy('name')
+            ->get()
+            ->map(function (Seller $seller) use ($from, $to) {
+                $delivered = $this->deliveredInPeriodQuery($seller->id, $from, $to)
+                    ->withExists(['settlementItems as is_settled' => fn ($q) => $q
+                        ->where('item_type', SellerSettlementItem::TYPE_SALE)
+                        ->whereHas('settlement', fn ($s) => $s->where('status', '!=', SellerSettlement::STATUS_VOIDED))])
+                    ->get(['id', 'total']);
+                $upcoming = Sale::query()
+                    ->where('seller_id', $seller->id)
+                    ->whereIn('status', [Sale::STATUS_CONFIRMED, Sale::STATUS_IN_TRANSIT])
+                    ->whereBetween('sold_at', [$from, $to])
+                    ->get(['id', 'total']);
+
+                $commission = fn (Collection $sales) => Seller::calculateCommission(
+                    (string) $seller->commission_type,
+                    (float) $seller->commission_value,
+                    $sales->count(),
+                    (float) $sales->sum('total'),
+                )['amount'];
+
+                $settled = $delivered->filter(fn (Sale $sale) => (bool) $sale->is_settled);
+                $pending = $delivered->reject(fn (Sale $sale) => (bool) $sale->is_settled);
+                $settledAmount = $commission($settled);
+                $pendingAmount = $commission($pending);
+
+                return [
+                    'seller' => $seller,
+                    'delivered_count' => $delivered->count(),
+                    'delivered_total' => round((float) $delivered->sum('total'), 2),
+                    'earned' => round($settledAmount + $pendingAmount, 2),
+                    'settled_count' => $settled->count(),
+                    'settled' => $settledAmount,
+                    'pending_count' => $pending->count(),
+                    'pending' => $pendingAmount,
+                    'upcoming_count' => $upcoming->count(),
+                    'upcoming_total' => round((float) $upcoming->sum('total'), 2),
+                    'upcoming' => $commission($upcoming),
+                ];
+            });
+    }
+
+    private function deliveredInPeriodQuery(int $sellerId, Carbon $from, Carbon $to): Builder
+    {
         return Sale::query()
             ->where('seller_id', $sellerId)
             ->where('status', Sale::STATUS_DELIVERED)
@@ -355,7 +446,13 @@ class SellerSettlementService
                         $inner->whereNull('status_changed_at')
                             ->whereBetween('sold_at', [$from, $to]);
                     });
-            })
+            });
+    }
+
+    private function unsettleRevenueSalesQuery(int $sellerId, Carbon $from, Carbon $to): Builder
+    {
+        // Solo entregadas: confirmadas / en ruta no entran a la liquidación.
+        return $this->deliveredInPeriodQuery($sellerId, $from, $to)
             ->whereDoesntHave('settlementItems', function ($q) {
                 $q->where('item_type', SellerSettlementItem::TYPE_SALE)
                     ->whereHas('settlement', fn ($s) => $s->where('status', '!=', SellerSettlement::STATUS_VOIDED));
