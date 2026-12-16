@@ -1,15 +1,14 @@
 @extends('layouts.app')
 
-@section('title', 'Nuevo envío tercero')
+@section('title', isset($sourceNumber) ? 'Duplicar '.$sourceNumber : 'Nuevo envío tercero')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Nuevo envío a terceros</h1>
-        <p class="muted">Número tentativo: {{ $nextNumber }} · sin descontar inventario</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('logistics.shipments.index') }}">Volver</a>
-</div>
+@php
+    $pageSubtitle = isset($sourceNumber)
+        ? 'Copia de '.$sourceNumber.' · número tentativo '.$nextNumber.' · no copia la guía'
+        : 'Número tentativo: '.$nextNumber.' · sin descontar inventario';
+@endphp
+<x-page-header :title="isset($sourceNumber) ? 'Duplicar envío' : 'Nuevo envío a terceros'" :subtitle="$pageSubtitle" :back="route('logistics.shipments.index')" back-label="Envíos" />
 
 <div class="card">
     <form method="POST" action="{{ route('logistics.shipments.store') }}" data-geo-root>
@@ -17,14 +16,15 @@
 
         @include('logistics.shipments._form')
 
-        <div class="field">
-            <label style="display:flex;align-items:center;gap:.5rem;font-weight:500">
+        <div class="field mb-0">
+            <label class="check">
                 <input type="checkbox" name="send_to_sistrack" value="1" @checked(old('send_to_sistrack', true))>
                 Enviar a {{ courier_name() }} al guardar
             </label>
         </div>
 
-        <div class="actions" style="margin-top:1rem">
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('logistics.shipments.index') }}">Cancelar</a>
             <button class="btn" type="submit">Crear envío</button>
         </div>
     </form>

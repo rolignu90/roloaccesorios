@@ -8,71 +8,68 @@
     $partyType = old('party_type', 'seller');
 @endphp
 
-<div class="topbar">
-    <div>
-        <h1>Nueva consignación</h1>
-        <p class="muted">Número tentativo: {{ $nextNumber }} · Descuenta stock FIFO · on demand si no hay inventario</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('consignments.index') }}">Volver</a>
-</div>
+<x-page-header title="Nueva consignación"
+               subtitle="Número tentativo: {{ $nextNumber }} · Descuenta stock FIFO · on demand si no hay inventario"
+               :back="route('consignments.index')" />
 
 <div class="card">
     <form method="POST" action="{{ route('consignments.store') }}" id="consignment-form">
         @csrf
 
-        <div class="field">
-            <label>Consignatario</label>
-            <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-top:.4rem">
-                <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
-                    <input type="radio" name="party_type" value="seller" @checked($partyType === 'seller') data-party-type>
-                    Vendedor
-                </label>
-                <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
-                    <input type="radio" name="party_type" value="customer" @checked($partyType === 'customer') data-party-type>
-                    Cliente
-                </label>
+        <section class="form-section" aria-labelledby="party-heading">
+            <h2 class="form-section-title" id="party-heading">Consignatario</h2>
+            <div class="field" role="radiogroup" aria-labelledby="party-heading">
+                <div class="cluster">
+                    <label class="check">
+                        <input type="radio" name="party_type" value="seller" @checked($partyType === 'seller') data-party-type>
+                        Vendedor
+                    </label>
+                    <label class="check">
+                        <input type="radio" name="party_type" value="customer" @checked($partyType === 'customer') data-party-type>
+                        Cliente
+                    </label>
+                </div>
             </div>
-        </div>
 
-        <div class="grid-2">
-            <div class="field" id="seller-panel" @style(['display:none' => $partyType !== 'seller'])>
-                <label for="seller_id">Vendedor *</label>
-                <select id="seller_id" name="seller_id">
-                    <option value="">— Selecciona —</option>
-                    @foreach ($sellers as $seller)
-                        <option value="{{ $seller->id }}" @selected(old('seller_id') == $seller->id)>
-                            {{ $seller->sale_prefix ?: '' }}{{ $seller->code }} — {{ $seller->name }}
-                        </option>
-                    @endforeach
-                </select>
+            <div class="grid-2">
+                <div class="field" id="seller-panel" @style(['display:none' => $partyType !== 'seller'])>
+                    <label for="seller_id" class="required">Vendedor</label>
+                    <select id="seller_id" name="seller_id">
+                        <option value="">— Selecciona —</option>
+                        @foreach ($sellers as $seller)
+                            <option value="{{ $seller->id }}" @selected(old('seller_id') == $seller->id)>
+                                {{ $seller->sale_prefix ?: '' }}{{ $seller->code }} — {{ $seller->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="field" id="customer-panel" @style(['display:none' => $partyType !== 'customer'])>
+                    <label for="customer_id" class="required">Cliente</label>
+                    <select id="customer_id" name="customer_id">
+                        <option value="">— Selecciona —</option>
+                        @forelse ($customers as $customer)
+                            <option value="{{ $customer->id }}" @selected(old('customer_id') == $customer->id)>
+                                {{ $customer->code }} — {{ $customer->name }}
+                            </option>
+                        @empty
+                            <option value="" disabled>No hay clientes activos</option>
+                        @endforelse
+                    </select>
+                </div>
+                <x-field label="Fecha de entrega" for="delivered_at" required class="mb-0">
+                    <input id="delivered_at" type="datetime-local" name="delivered_at" value="{{ old('delivered_at', now()->format('Y-m-d\\TH:i')) }}" required>
+                </x-field>
             </div>
-            <div class="field" id="customer-panel" @style(['display:none' => $partyType !== 'customer'])>
-                <label for="customer_id">Cliente *</label>
-                <select id="customer_id" name="customer_id">
-                    <option value="">— Selecciona —</option>
-                    @forelse ($customers as $customer)
-                        <option value="{{ $customer->id }}" @selected(old('customer_id') == $customer->id)>
-                            {{ $customer->code }} — {{ $customer->name }}
-                        </option>
-                    @empty
-                        <option value="" disabled>No hay clientes activos</option>
-                    @endforelse
-                </select>
-            </div>
-            <div class="field">
-                <label for="delivered_at">Fecha de entrega *</label>
-                <input id="delivered_at" type="datetime-local" name="delivered_at" value="{{ old('delivered_at', now()->format('Y-m-d\\TH:i')) }}" required>
-            </div>
-        </div>
+        </section>
 
-        <div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
-            <div class="topbar" style="margin-bottom:.75rem">
-                <strong>Productos</strong>
-                <button type="button" class="btn btn-secondary" id="add-item-row">Agregar línea</button>
+        <section class="form-section" aria-labelledby="items-heading">
+            <div class="between mb-3">
+                <h2 class="form-section-title m-0" id="items-heading">Productos</h2>
+                <button type="button" class="btn btn-sm btn-secondary" id="add-item-row">Agregar línea</button>
             </div>
-            <div id="item-rows">
+            <div id="item-rows" class="stack-sm">
                 @foreach ($oldItems as $index => $item)
-                    <div class="grid-3 item-row" data-row style="align-items:end">
+                    <div class="grid-3 item-row" data-row>
                         <div class="field">
                             <label>Producto</label>
                             <select name="items[{{ $index }}][product_id]" data-product required>
@@ -108,27 +105,29 @@
                             <label>Precio c/IVA</label>
                             <input type="number" min="0" step="0.01" name="items[{{ $index }}][unit_price_with_vat]" value="{{ $item['unit_price_with_vat'] ?? '' }}" data-price-input required>
                             <input type="hidden" name="items[{{ $index }}][price_manual]" value="{{ !empty($item['price_manual']) ? '1' : '0' }}" data-price-manual>
-                            <p class="muted" style="margin:.25rem 0 0;font-size:.78rem" data-price-hint></p>
+                            <span class="field-hint" data-price-hint></span>
                         </div>
-                        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:.4rem">
-                            <button type="button" class="btn-link remove-item-row" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+                        <div class="field">
+                            <button type="button" class="btn btn-sm btn-danger-outline remove-item-row">Quitar</button>
                         </div>
                     </div>
                 @endforeach
             </div>
-        </div>
+        </section>
 
-        <div class="field">
-            <label for="notes">Notas</label>
+        <x-field label="Notas" for="notes">
             <input id="notes" type="text" name="notes" value="{{ old('notes') }}">
-        </div>
+        </x-field>
 
-        <button class="btn" type="submit">Registrar consignación</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('consignments.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Registrar consignación</button>
+        </div>
     </form>
 </div>
 
 <template id="item-row-template">
-    <div class="grid-3 item-row" data-row style="align-items:end">
+    <div class="grid-3 item-row" data-row>
         <div class="field">
             <label>Producto</label>
             <select name="items[__INDEX__][product_id]" data-product required>
@@ -163,10 +162,10 @@
             <label>Precio c/IVA</label>
             <input type="number" min="0" step="0.01" name="items[__INDEX__][unit_price_with_vat]" value="" data-price-input required>
             <input type="hidden" name="items[__INDEX__][price_manual]" value="0" data-price-manual>
-            <p class="muted" style="margin:.25rem 0 0;font-size:.78rem" data-price-hint></p>
+            <span class="field-hint" data-price-hint></span>
         </div>
-        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:.4rem">
-            <button type="button" class="btn-link remove-item-row" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+        <div class="field">
+            <button type="button" class="btn btn-sm btn-danger-outline remove-item-row">Quitar</button>
         </div>
     </div>
 </template>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Agent\McpController;
 use App\Http\Controllers\Api\Agent\WhatsAppOrderController;
 use App\Http\Controllers\Api\Ecommerce\ComboController;
 use App\Http\Controllers\Api\Ecommerce\OrderController;
@@ -25,6 +26,13 @@ Route::prefix('ecommerce/v1')
         Route::get('orders/by-number/{number}', [OrderController::class, 'showByNumber']);
         Route::get('orders/{externalOrderId}', [OrderController::class, 'show']);
     });
+
+Route::middleware('throttle:120,1')->group(function () {
+    Route::get('mcp', [McpController::class, 'info']);
+    Route::post('mcp', [McpController::class, 'handle']);
+    Route::get('mcp/{token}', [McpController::class, 'info']);
+    Route::post('mcp/{token}', [McpController::class, 'handle']);
+});
 
 Route::prefix('agent/v1')
     ->middleware(['agent.api', 'throttle:60,1'])

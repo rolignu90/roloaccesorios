@@ -10,6 +10,9 @@ class WhatsAppCloudMessage extends Model
 
     public const DIRECTION_OUTBOUND = 'outbound';
 
+    /** The migration names the table without the underscore Laravel would infer ("whats_app_"). */
+    protected $table = 'whatsapp_cloud_messages';
+
     protected $fillable = [
         'wamid',
         'waba_id',

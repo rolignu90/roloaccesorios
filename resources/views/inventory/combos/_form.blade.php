@@ -12,59 +12,67 @@
     }
 @endphp
 
-<div class="grid-2">
-    <div class="field">
-        <label for="code">Código *</label>
-        <input id="code" type="text" name="code" value="{{ old('code', $combo?->code) }}" required>
+<section class="form-section" aria-labelledby="cf-basic">
+    <h2 class="form-section-title" id="cf-basic">Combo</h2>
+    <div class="grid-2">
+        <x-field label="Código" for="code" required>
+            <input id="code" type="text" name="code" value="{{ old('code', $combo?->code) }}" required>
+        </x-field>
+        <x-field label="Nombre" for="name" required>
+            <input id="name" type="text" name="name" value="{{ old('name', $combo?->name) }}" required>
+        </x-field>
     </div>
-    <div class="field">
-        <label for="name">Nombre *</label>
-        <input id="name" type="text" name="name" value="{{ old('name', $combo?->name) }}" required>
-    </div>
-</div>
 
-<div class="field">
-    <label for="description">Descripción</label>
-    <textarea id="description" name="description">{{ old('description', $combo?->description) }}</textarea>
-</div>
+    <x-field label="Descripción" for="description">
+        <textarea id="description" name="description">{{ old('description', $combo?->description) }}</textarea>
+    </x-field>
 
-<div class="grid-2">
-    <div class="field">
-        <label for="sale_price_with_vat">Precio del combo c/IVA (USD) *</label>
-        <input
-            id="sale_price_with_vat"
-            type="number"
-            min="0"
-            step="0.01"
-            name="sale_price_with_vat"
-            value="{{ old('sale_price_with_vat', $combo ? number_format($combo->salePriceWithVat(), 2, '.', '') : '') }}"
-            required
-        >
-        <p class="muted" style="margin:.35rem 0 0">Ej. 14.99 — al vender se reparte entre los productos del combo.</p>
+    <div class="grid-2">
+        <div class="field">
+            <label for="sale_price_with_vat" class="required">Precio del combo c/IVA (USD)</label>
+            <input
+                id="sale_price_with_vat"
+                type="number"
+                min="0"
+                step="0.01"
+                name="sale_price_with_vat"
+                value="{{ old('sale_price_with_vat', $combo ? number_format($combo->salePriceWithVat(), 2, '.', '') : '') }}"
+                placeholder="14.99"
+                required
+            >
+            @error('sale_price_with_vat')<span class="field-error">{{ $message }}</span>@enderror
+            <span class="field-hint">Ej. 14.99 — al vender se reparte entre los productos del combo.</span>
+        </div>
+        <div class="field">
+            <span class="eyebrow">Opciones</span>
+            <div class="cluster">
+                <input type="hidden" name="is_active" value="0">
+                <label class="check">
+                    <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $combo?->is_active ?? true))>
+                    Activo
+                </label>
+                <input type="hidden" name="free_shipping" value="0">
+                <label class="check">
+                    <input type="checkbox" name="free_shipping" value="1" @checked(old('free_shipping', $combo?->free_shipping ?? false))>
+                    Envío gratis
+                </label>
+            </div>
+        </div>
     </div>
-    <div class="field" style="display:flex;align-items:flex-end;padding-bottom:.4rem;gap:1rem;flex-wrap:wrap">
-        <input type="hidden" name="is_active" value="0">
-        <label>
-            <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $combo?->is_active ?? true))>
-            Activo
-        </label>
-        <input type="hidden" name="free_shipping" value="0">
-        <label>
-            <input type="checkbox" name="free_shipping" value="1" @checked(old('free_shipping', $combo?->free_shipping ?? false))>
-            Envío gratis
-        </label>
-    </div>
-</div>
+</section>
 
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
-    <div class="topbar" style="margin-bottom:.75rem">
-        <strong>Productos del combo *</strong>
-        <button type="button" class="btn btn-secondary" id="add-combo-item">Agregar producto</button>
+<section class="form-section" aria-labelledby="cf-items">
+    <div class="between mb-3">
+        <div>
+            <h2 class="form-section-title required mb-1" id="cf-items">Productos del combo</h2>
+            <p class="field-hint mt-0">Mínimo 2. Al vender el combo se descuenta el stock de cada producto.</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" id="add-combo-item">Agregar producto</button>
     </div>
     <div id="combo-item-rows">
         @foreach ($existingItems as $index => $item)
-            <div class="grid-3" data-combo-row style="align-items:end;margin-bottom:.5rem">
-                <div class="field" style="grid-column: span 2">
+            <div class="grid-3" data-combo-row>
+                <div class="field span-2">
                     <label>Producto</label>
                     <select name="items[{{ $index }}][product_id]" required>
                         <option value="">— Selecciona —</option>
@@ -77,20 +85,20 @@
                     </select>
                 </div>
                 <div class="field">
-                    <label>Cantidad</label>
-                    <div style="display:flex;gap:.5rem;align-items:center">
-                        <input type="number" min="1" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" required>
-                        <button type="button" class="btn-link remove-combo-item" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+                    <div class="between">
+                        <label>Cantidad</label>
+                        <button type="button" class="btn btn-sm btn-link text-danger remove-combo-item">Quitar</button>
                     </div>
+                    <input type="number" min="1" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" required>
                 </div>
             </div>
         @endforeach
     </div>
-</div>
+</section>
 
 <template id="combo-item-template">
-    <div class="grid-3" data-combo-row style="align-items:end;margin-bottom:.5rem">
-        <div class="field" style="grid-column: span 2">
+    <div class="grid-3" data-combo-row>
+        <div class="field span-2">
             <label>Producto</label>
             <select name="items[__INDEX__][product_id]" required>
                 <option value="">— Selecciona —</option>
@@ -103,11 +111,11 @@
             </select>
         </div>
         <div class="field">
-            <label>Cantidad</label>
-            <div style="display:flex;gap:.5rem;align-items:center">
-                <input type="number" min="1" name="items[__INDEX__][quantity]" value="1" required>
-                <button type="button" class="btn-link remove-combo-item" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+            <div class="between">
+                <label>Cantidad</label>
+                <button type="button" class="btn btn-sm btn-link text-danger remove-combo-item">Quitar</button>
             </div>
+            <input type="number" min="1" name="items[__INDEX__][quantity]" value="1" required>
         </div>
     </div>
 </template>

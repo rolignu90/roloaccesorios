@@ -388,10 +388,12 @@ class Sale extends Model
     public function statusBadgeClass(): string
     {
         return match ($this->status) {
-            self::STATUS_CONFIRMED, self::STATUS_DELIVERED => 'badge-ok',
+            self::STATUS_CONFIRMED => 'badge-info',
             self::STATUS_IN_TRANSIT => 'badge-warn',
-            self::STATUS_RETURNED, self::STATUS_VOIDED => 'badge-off',
-            default => 'badge-warn',
+            self::STATUS_DELIVERED => 'badge-ok',
+            self::STATUS_RETURNED => 'badge-off',
+            self::STATUS_VOIDED => 'badge-neutral',
+            default => 'badge-neutral',
         };
     }
 

@@ -1,7 +1,7 @@
 @php($carrier = $carrier ?? null)
 <div class="grid-2">
     <div class="field">
-        <label for="name">Nombre *</label>
+        <label for="name" class="required">Nombre</label>
         <input id="name" type="text" name="name" value="{{ old('name', $carrier?->name) }}" required placeholder="Ej. Cargo Expreso">
     </div>
     <div class="field">
@@ -12,13 +12,13 @@
 
 <div class="grid-2">
     <div class="field">
-        <label for="shipping_cost">Costo de envío (USD) *</label>
+        <label for="shipping_cost" class="required">Costo de envío (USD)</label>
         <input id="shipping_cost" type="number" min="0" step="0.01" name="shipping_cost" value="{{ old('shipping_cost', $carrier?->shipping_cost ?? '0') }}" required>
-        <p class="muted" style="margin:.35rem 0 0">Lo que te cobra la empresa por el envío (tu costo).</p>
+        <span class="field-hint">Lo que te cobra la empresa por el envío (tu costo).</span>
     </div>
     <div class="field">
-        <label for="commission_type">Comisión por cobro de efectivo *</label>
-        <select id="commission_type" name="commission_type" required data-commission-type>
+        <label for="commission_type" class="required">Comisión por cobro de efectivo</label>
+        <select id="commission_type" name="commission_type" required data-commission-type data-no-search>
             @foreach (\App\Models\ShippingCarrier::COMMISSION_TYPES as $key => $label)
                 <option value="{{ $key }}" @selected(old('commission_type', $carrier?->commission_type ?? 'fixed') === $key)>{{ $label }}</option>
             @endforeach
@@ -27,9 +27,9 @@
 </div>
 
 <div class="field">
-    <label for="commission_value" id="commission-value-label">Valor de comisión *</label>
+    <label for="commission_value" id="commission-value-label" class="required">Valor de comisión</label>
     <input id="commission_value" type="number" min="0" step="0.01" name="commission_value" value="{{ old('commission_value', $carrier?->commission_value ?? '0') }}" required>
-    <p class="muted" style="margin:.35rem 0 0" id="commission-value-help">Monto fijo en USD, o porcentaje del total c/IVA de la venta.</p>
+    <span class="field-hint" id="commission-value-help">Monto fijo en USD, o porcentaje del total c/IVA de la venta.</span>
 </div>
 
 <div class="field">
@@ -39,16 +39,17 @@
 
 <div class="field">
     <input type="hidden" name="is_active" value="0">
-    <label style="display:flex;align-items:center;gap:.5rem;font-weight:500;cursor:pointer">
+    <label class="check">
         <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $carrier?->is_active ?? true))>
         Activa
     </label>
 </div>
 
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb" data-sistrack-box>
-    <div class="field" style="margin-bottom:.75rem">
+<fieldset class="mb-0" data-sistrack-box>
+    <legend>Integración Sistrack</legend>
+    <div class="field">
         <input type="hidden" name="sistrack_enabled" value="0">
-        <label style="display:flex;align-items:center;gap:.5rem;font-weight:500;cursor:pointer">
+        <label class="check">
             <input
                 type="checkbox"
                 name="sistrack_enabled"
@@ -58,7 +59,7 @@
             >
             Integración Sistrack (crear etiquetas / órdenes)
         </label>
-        <p class="muted" style="margin:.35rem 0 0">Actívalo solo para empresas como Express El Salvador.</p>
+        <span class="field-hint">Actívalo solo para empresas como Express El Salvador.</span>
     </div>
 
     <div data-sistrack-fields @style(['display:none' => ! old('sistrack_enabled', $carrier?->sistrack_enabled ?? false)])>
@@ -108,7 +109,7 @@
             </div>
         </div>
     </div>
-</div>
+</fieldset>
 
 <script>
 (() => {
@@ -118,7 +119,7 @@
     const input = document.getElementById('commission_value');
     const sync = () => {
         const isPercent = typeSelect?.value === 'percent';
-        if (label) label.textContent = isPercent ? 'Porcentaje de comisión *' : 'Monto fijo de comisión (USD) *';
+        if (label) label.textContent = isPercent ? 'Porcentaje de comisión' : 'Monto fijo de comisión (USD)';
         if (help) help.textContent = isPercent
             ? 'Ej. 3 = 3% del total c/IVA de la venta (productos + envío cobrado al cliente).'
             : 'Monto fijo en USD por cobro de efectivo (COD).';

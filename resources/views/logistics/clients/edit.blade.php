@@ -3,20 +3,15 @@
 @section('title', 'Editar '.$client->name)
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Editar {{ $client->name }}</h1>
-        <p class="muted">{{ $client->code }}</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('logistics.clients.show', $client) }}">Volver</a>
-</div>
+<x-page-header :title="'Editar '.$client->name" :subtitle="$client->code" :back="route('logistics.clients.show', $client)" :back-label="$client->name" />
 
 <div class="card">
     <form method="POST" action="{{ route('logistics.clients.update', $client) }}">
         @csrf
         @method('PUT')
         @include('logistics.clients._form', ['client' => $client, 'carriers' => $carriers])
-        <div class="actions" style="margin-top:1rem">
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('logistics.clients.show', $client) }}">Cancelar</a>
             <button class="btn" type="submit">Guardar cambios</button>
         </div>
     </form>

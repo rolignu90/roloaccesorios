@@ -3,48 +3,61 @@
 @section('title', 'Tiendas')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Tiendas</h1>
-        <p class="muted">Datos del ticket, vendedor por defecto y prefijo de cada tienda física. El inventario es compartido.</p>
-    </div>
-    <a class="btn" href="{{ route('settings.stores.create') }}">Nueva tienda</a>
-</div>
+<x-page-header title="Tiendas" subtitle="Datos del ticket, vendedor por defecto y prefijo de cada tienda física. El inventario es compartido.">
+    <x-slot:actions>
+        <a class="btn" href="{{ route('settings.stores.create') }}">Nueva tienda</a>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card">
-    <table>
+<div class="card card-flush">
+    <x-table>
         <thead>
             <tr>
                 <th>Tienda</th>
                 <th>Dirección / teléfono</th>
                 <th>Vendedor (prefijo)</th>
-                <th style="text-align:right">Ventas</th>
+                <th class="num" title="Ventas registradas en el punto de venta de esta tienda">Ventas</th>
                 <th>Caja</th>
                 <th>Estado</th>
-                <th></th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($stores as $store)
-                <tr>
-                    <td><strong>{{ $store->name }}</strong>@if ($store->tax_id)<div class="muted" style="font-size:.8rem">NIT/NRC {{ $store->tax_id }}</div>@endif</td>
-                    <td>{{ $store->address ?: '—' }}<div class="muted" style="font-size:.8rem">{{ $store->phone }}</div></td>
-                    <td>{{ $store->seller?->name ?? '—' }} @if ($store->seller)<span class="muted">({{ $store->seller->sale_prefix }})</span>@endif</td>
-                    <td style="text-align:right">{{ $store->store_sales_count }}</td>
+                <tr @class(['row-muted' => ! $store->is_active])>
                     <td>
-                        <span class="badge {{ in_array($store->id, $openStoreIds, true) ? 'badge-ok' : 'badge-off' }}">
-                            {{ in_array($store->id, $openStoreIds, true) ? 'Abierta' : 'Cerrada' }}
-                        </span>
+                        <span class="cell-title">{{ $store->name }}</span>
+                        @if ($store->tax_id)<span class="cell-sub">NIT/NRC {{ $store->tax_id }}</span>@endif
                     </td>
                     <td>
-                        <span class="badge {{ $store->is_active ? 'badge-ok' : 'badge-off' }}">{{ $store->is_active ? 'Activa' : 'Inactiva' }}</span>
+                        {{ $store->address ?: '—' }}
+                        <span class="cell-sub">{{ $store->phone }}</span>
                     </td>
-                    <td class="actions"><a href="{{ route('settings.stores.edit', $store) }}">Editar</a></td>
+                    <td>
+                        {{ $store->seller?->name ?? '—' }}
+                        @if ($store->seller)<span class="cell-sub mono">{{ $store->seller->sale_prefix }}</span>@endif
+                    </td>
+                    <td class="num">{{ $store->store_sales_count }}</td>
+                    <td>
+                        @if (in_array($store->id, $openStoreIds, true))
+                            <x-badge tone="ok">Abierta</x-badge>
+                        @else
+                            <x-badge tone="neutral">Cerrada</x-badge>
+                        @endif
+                    </td>
+                    <td>
+                        @if ($store->is_active)
+                            <x-badge tone="ok">Activa</x-badge>
+                        @else
+                            <x-badge tone="neutral">Inactiva</x-badge>
+                        @endif
+                    </td>
+                    <td class="actions-cell"><a class="btn btn-sm btn-secondary" href="{{ route('settings.stores.edit', $store) }}">Editar</a></td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="muted">Aún no hay tiendas.</td></tr>
+                <x-empty :colspan="7" title="Aún no hay tiendas">Crea la primera para vender en el punto de venta.</x-empty>
             @endforelse
         </tbody>
-    </table>
+    </x-table>
 </div>
 @endsection

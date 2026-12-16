@@ -3,104 +3,112 @@
 @section('title', 'Gastos')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Contabilidad · Gastos</h1>
-        <p class="muted">Costos operativos fuera del COGS de inventario</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Contabilidad · Gastos" subtitle="Costos operativos fuera del COGS de inventario.">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('accounting.dashboard') }}">Resumen</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard') }}">Resultado</a>
         <a class="btn" href="{{ route('costs.expenses.create') }}">Nuevo gasto</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card" style="margin-bottom:1rem">
+<section class="card filter-card" aria-label="Período">
     @include('accounting._periods', [
         'from' => request()->filled('from') ? \Carbon\Carbon::parse(request('from')) : null,
         'to' => request()->filled('to') ? \Carbon\Carbon::parse(request('to')) : null,
     ])
-    <form class="search" method="GET" action="{{ route('costs.expenses.index') }}" style="flex-wrap:wrap">
-        <input type="date" name="from" value="{{ request('from') }}">
-        <input type="date" name="to" value="{{ request('to') }}">
-        <select name="concept_id">
-            <option value="">Todos los conceptos</option>
-            @foreach ($concepts as $concept)
-                <option value="{{ $concept->id }}" @selected((string) request('concept_id') === (string) $concept->id)>{{ $concept->name }}</option>
-            @endforeach
-            <option value="none" @selected(request('concept_id') === 'none')>Sin concepto</option>
-        </select>
-        <select name="category_id">
-            <option value="">Todas las categorías</option>
-            @foreach ($categories as $category)
-                <option value="{{ $category->id }}" @selected(request('category_id') == $category->id)>{{ $category->name }}</option>
-            @endforeach
-        </select>
-        <button class="btn" type="submit">Filtrar</button>
+    <form method="GET" action="{{ route('costs.expenses.index') }}" role="search" aria-label="Filtrar gastos">
+        <div class="filters">
+            <x-field label="Desde" for="f-from"><input id="f-from" type="date" name="from" value="{{ request('from') }}"></x-field>
+            <x-field label="Hasta" for="f-to"><input id="f-to" type="date" name="to" value="{{ request('to') }}"></x-field>
+            <x-field label="Concepto" for="f-concept">
+                <select id="f-concept" name="concept_id">
+                    <option value="">Todos los conceptos</option>
+                    @foreach ($concepts as $concept)
+                        <option value="{{ $concept->id }}" @selected((string) request('concept_id') === (string) $concept->id)>{{ $concept->name }}</option>
+                    @endforeach
+                    <option value="none" @selected(request('concept_id') === 'none')>Sin concepto</option>
+                </select>
+            </x-field>
+            <x-field label="Categoría" for="f-category">
+                <select id="f-category" name="category_id">
+                    <option value="">Todas las categorías</option>
+                    @foreach ($categories as $category)
+                        <option value="{{ $category->id }}" @selected(request('category_id') == $category->id)>{{ $category->name }}</option>
+                    @endforeach
+                </select>
+            </x-field>
+            <div class="filters-actions">
+                <button class="btn" type="submit">Filtrar</button>
+                @if (request()->hasAny(['from', 'to', 'concept_id', 'category_id']))
+                    <a class="btn btn-ghost" href="{{ route('costs.expenses.index') }}">Limpiar</a>
+                @endif
+            </div>
+        </div>
     </form>
-</div>
+</section>
 
-<div class="grid-2" style="margin-bottom:1rem;align-items:start">
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.05rem">Gastos más grandes por concepto</h2>
-        <p class="muted" style="margin:.25rem 0 .75rem">
-            {{ $grandCount }} gastos · {{ money($grandTotal) }}
-            @if (! request()->filled('from') && ! request()->filled('to')) · todo el historial @endif
-        </p>
-        <div style="display:grid;gap:.6rem">
+<div class="grid-2 mb-4">
+    <section class="card">
+        <div class="card-header">
+            <h2>Gastos más grandes por concepto</h2>
+            <span class="muted">
+                {{ $grandCount }} gastos · {{ money($grandTotal) }}
+                @if (! request()->filled('from') && ! request()->filled('to')) · todo el historial @endif
+            </span>
+        </div>
+        <div class="stack-sm">
             @forelse ($byConcept as $row)
                 <div>
-                    <div style="display:flex;justify-content:space-between;gap:1rem;font-size:.9rem;margin-bottom:.25rem;flex-wrap:wrap">
+                    <div class="between small mb-1">
                         <a href="{{ route('costs.expenses.index', array_filter(['from' => request('from'), 'to' => request('to'), 'concept_id' => $row->concept_id])) }}">
                             <strong>{{ $row->name }}</strong>
                         </a>
-                        <span>
+                        <span class="tabular">
                             <strong>{{ money($row->total) }}</strong>
                             <span class="muted">· {{ number_format($row->share, 1) }}% · {{ $row->count }} {{ $row->count === 1 ? 'pago' : 'pagos' }} · prom. {{ money($row->average) }}</span>
                         </span>
                     </div>
-                    <div style="height:.55rem;background:#eee;border-radius:999px;overflow:hidden" role="img" aria-label="{{ $row->name }} {{ number_format($row->share, 1) }}%">
-                        <div style="height:100%;width:{{ $row->share }}%;background:{{ $row->concept_id === 'none' ? '#9ca3af' : 'var(--accent,#e85d04)' }}"></div>
-                    </div>
+                    <x-bar :value="$row->share" :tone="$row->concept_id === 'none' ? 'warn' : 'accent'" :label="$row->name.' '.number_format($row->share, 1).'%'" />
                 </div>
             @empty
-                <p class="muted" style="margin:0">Sin gastos en este período.</p>
+                <x-empty title="Sin gastos">No hay gastos en este período.</x-empty>
             @endforelse
         </div>
-    </div>
+    </section>
 
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.05rem">Los 5 pagos más altos</h2>
-        <table>
+    <section class="card card-flush">
+        <div class="card-header"><h2>Los 5 pagos más altos</h2></div>
+        <x-table>
             <thead>
                 <tr>
                     <th>Fecha</th>
                     <th>Concepto</th>
-                    <th style="text-align:right">Monto</th>
+                    <th class="num">Monto pagado</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($topExpenses as $expense)
                     <tr>
-                        <td>{{ $expense->expense_date->format('d/m/Y') }}</td>
+                        <td class="nowrap">{{ $expense->expense_date->format('d/m/Y') }}</td>
                         <td>
                             {{ $expense->conceptLabel() }}
                             @if ($expense->description && $expense->description !== $expense->concept?->name)
-                                <div class="muted" style="font-size:.8rem">{{ $expense->description }}</div>
+                                <span class="cell-sub">{{ $expense->description }}</span>
                             @endif
                         </td>
-                        <td style="text-align:right"><strong>{{ money($expense->amount) }}</strong></td>
+                        <td class="num strong"><x-money :value="$expense->amount" /></td>
                     </tr>
                 @empty
-                    <tr><td colspan="3" class="muted">Sin gastos.</td></tr>
+                    <x-empty :colspan="3" title="Sin gastos">No hay pagos en este período.</x-empty>
                 @endforelse
             </tbody>
-        </table>
-    </div>
+        </x-table>
+    </section>
 </div>
 
-<div class="card">
-    <table>
+<section class="card card-flush">
+    <div class="card-header"><h2>Gastos registrados</h2></div>
+    <x-table>
         <thead>
             <tr>
                 <th>Fecha</th>
@@ -108,41 +116,43 @@
                 <th>Categoría</th>
                 <th>Detalle</th>
                 <th>Referencia</th>
-                <th style="text-align:right">Monto</th>
-                <th></th>
+                <th class="num">Monto pagado</th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($expenses as $expense)
                 <tr>
-                    <td>{{ $expense->expense_date->format('d/m/Y') }}</td>
+                    <td class="nowrap">{{ $expense->expense_date->format('d/m/Y') }}</td>
                     <td>
                         @if ($expense->concept)
                             {{ $expense->concept->name }}
                         @else
-                            <span class="badge badge-warn">Sin concepto</span>
+                            <x-badge tone="warn">Sin concepto</x-badge>
                         @endif
                     </td>
                     <td>{{ $expense->category?->name }}</td>
                     <td>{{ $expense->description !== $expense->concept?->name ? $expense->description : '—' }}</td>
                     <td>{{ $expense->reference ?: '—' }}</td>
-                    <td style="text-align:right">{{ money($expense->amount) }}</td>
-                    <td><a href="{{ route('costs.expenses.edit', $expense) }}">Editar</a></td>
+                    <td class="num"><x-money :value="$expense->amount" /></td>
+                    <td class="actions-cell"><a class="btn btn-sm btn-ghost" href="{{ route('costs.expenses.edit', $expense) }}">Editar</a></td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="muted">Sin gastos registrados.</td></tr>
+                <x-empty :colspan="7" title="Sin gastos registrados">Registra uno con “Nuevo gasto”.</x-empty>
             @endforelse
         </tbody>
         @if ($grandCount > 0)
             <tfoot>
                 <tr>
-                    <td colspan="5"><strong>Total</strong> <span class="muted">({{ $grandCount }} gastos{{ $expenses->hasPages() ? ', todas las páginas' : '' }})</span></td>
-                    <td style="text-align:right"><strong>{{ money($grandTotal) }}</strong></td>
+                    <td colspan="5">Total <span class="muted small">({{ $grandCount }} gastos{{ $expenses->hasPages() ? ', todas las páginas' : '' }})</span></td>
+                    <td class="num"><x-money :value="$grandTotal" /></td>
                     <td></td>
                 </tr>
             </tfoot>
         @endif
-    </table>
-    <div style="margin-top:1rem">{{ $expenses->links() }}</div>
-</div>
+    </x-table>
+    @if ($expenses->hasPages())
+        <div class="card-footer">{{ $expenses->links() }}</div>
+    @endif
+</section>
 @endsection

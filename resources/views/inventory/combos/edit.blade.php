@@ -3,16 +3,10 @@
 @section('title', 'Editar combo')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Editar combo</h1>
-        <p class="muted">{{ $combo->code }} — {{ $combo->name }}</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('inventory.combos.show', $combo) }}">Volver</a>
-</div>
+<x-page-header title="Editar combo" :subtitle="$combo->code.' — '.$combo->name" :back="route('inventory.combos.show', $combo)" backLabel="Ver combo" />
 
 @if (session('success'))
-    <div class="flash" style="margin-bottom:1rem">{{ session('success') }}</div>
+    <x-alert tone="ok">{{ session('success') }}</x-alert>
 @endif
 
 <div class="card">
@@ -20,8 +14,9 @@
         @csrf
         @method('PUT')
         @include('inventory.combos._form', ['combo' => $combo, 'products' => $products])
-        <div class="actions" style="margin-top:1rem">
+        <div class="actions">
             <button class="btn" type="submit">Guardar cambios</button>
+            <a class="btn btn-ghost" href="{{ route('inventory.combos.show', $combo) }}">Cancelar</a>
         </div>
     </form>
 </div>

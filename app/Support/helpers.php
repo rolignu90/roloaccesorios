@@ -2,14 +2,16 @@
 
 if (! function_exists('money')) {
     /**
-     * Format an amount as US dollars.
+     * Format an amount for display: "$1,234.50", "-$12.00".
+     * The whole CRM is USD, so the currency code is not repeated on every number.
      */
     function money(float|int|string|null $amount): string
     {
         $symbol = config('pin.currency_symbol', '$');
-        $currency = config('pin.currency', 'USD');
+        $value = round((float) $amount, 2);
+        $sign = $value < 0 ? '-' : '';
 
-        return $symbol.number_format((float) $amount, 2).' '.$currency;
+        return $sign.$symbol.number_format(abs($value), 2);
     }
 }
 

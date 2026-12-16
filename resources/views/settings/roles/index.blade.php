@@ -4,44 +4,49 @@
 
 @section('content')
 @php $labels = collect($groups)->collapse(); @endphp
-<div class="topbar">
-    <div>
-        <h1>Roles y permisos</h1>
-        <p class="muted">Marca qué puede hacer cada rol. Los cambios aplican de inmediato a todos sus usuarios.</p>
-    </div>
-    <a class="btn" href="{{ route('settings.roles.create') }}">Nuevo rol</a>
-</div>
+<x-page-header title="Roles y permisos" subtitle="Marca qué puede hacer cada rol. Los cambios aplican de inmediato a todos sus usuarios.">
+    <x-slot:actions>
+        <a class="btn" href="{{ route('settings.roles.create') }}">Nuevo rol</a>
+    </x-slot:actions>
+</x-page-header>
 
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1rem">
+<div class="grid-auto">
     @foreach ($roles as $role)
-        <div class="card" style="margin:0;display:flex;flex-direction:column;gap:.5rem">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">
-                <strong style="font-size:1.05rem">{{ $role->name }}</strong>
-                <span class="muted" style="font-size:.85rem">{{ $role->users_count }} usuario(s)</span>
+        <section class="card card-flush" aria-labelledby="role-title-{{ $role->id }}">
+            <div class="card-header">
+                <div>
+                    <h2 id="role-title-{{ $role->id }}">{{ $role->name }}</h2>
+                    @if ($role->description)<span class="muted">{{ $role->description }}</span>@endif
+                </div>
+                <span class="muted small nowrap">{{ $role->users_count }} usuario(s)</span>
             </div>
-            @if ($role->description)<p class="muted" style="margin:0">{{ $role->description }}</p>@endif
-            @if ($role->is_admin)
-                <span class="badge badge-ok" style="align-self:flex-start">Acceso total</span>
-            @else
-                <ul style="margin:0;padding-left:1.1rem;font-size:.88rem">
-                    @forelse ($role->permissions ?? [] as $permission)
-                        <li>{{ $labels[$permission] ?? $permission }}</li>
-                    @empty
-                        <li class="muted">Sin permisos</li>
-                    @endforelse
-                </ul>
-                <div class="actions" style="margin-top:auto">
-                    <a class="btn btn-secondary" href="{{ route('settings.roles.edit', $role) }}">Editar permisos</a>
+            <div class="card-body">
+                @if ($role->is_admin)
+                    <x-badge tone="ok">Acceso total</x-badge>
+                @else
+                    <span class="eyebrow">Permisos</span>
+                    <ul class="m-0 small stack-sm">
+                        @forelse ($role->permissions ?? [] as $permission)
+                            <li>{{ $labels[$permission] ?? $permission }}</li>
+                        @empty
+                            <li class="muted">Sin permisos</li>
+                        @endforelse
+                    </ul>
+                @endif
+            </div>
+            @unless ($role->is_admin)
+                <div class="card-footer actions m-0">
+                    <a class="btn btn-sm btn-secondary" href="{{ route('settings.roles.edit', $role) }}">Editar permisos</a>
                     @if ($role->users_count === 0)
                         <form method="POST" action="{{ route('settings.roles.destroy', $role) }}" onsubmit="return confirm('¿Eliminar este rol?')">
                             @csrf
                             @method('DELETE')
-                            <button class="btn btn-danger" type="submit">Eliminar</button>
+                            <button class="btn btn-sm btn-danger-outline" type="submit">Eliminar</button>
                         </form>
                     @endif
                 </div>
-            @endif
-        </div>
+            @endunless
+        </section>
     @endforeach
 </div>
 @endsection

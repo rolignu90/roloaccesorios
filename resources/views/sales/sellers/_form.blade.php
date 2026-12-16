@@ -6,70 +6,73 @@
     }
 @endphp
 
-<div class="grid-2">
-    <div class="field">
-        <label for="code">Código</label>
-        <input
-            id="code"
-            type="text"
-            name="code_display"
-            value="{{ $seller?->code ?? ($nextCode ?? '') }}"
-            readonly
-        >
-        <p class="muted" style="margin:.35rem 0 0">Se asigna automáticamente (VEN-####).</p>
+<div class="form-section">
+    <h2 class="form-section-title">Datos del vendedor</h2>
+    <div class="grid-2">
+        <div class="field">
+            <label for="code">Código</label>
+            <input
+                id="code"
+                type="text"
+                name="code_display"
+                value="{{ $seller?->code ?? ($nextCode ?? '') }}"
+                readonly
+            >
+            <span class="field-hint">Se asigna automáticamente (VEN-####).</span>
+        </div>
+        <div class="field">
+            <label for="sale_prefix" class="required">Prefijo de venta</label>
+            <input
+                id="sale_prefix"
+                type="text"
+                name="sale_prefix"
+                value="{{ $prefixValue }}"
+                required
+                maxlength="10"
+                placeholder="M-"
+                autocomplete="off"
+                style="text-transform:uppercase"
+            >
+            <span class="field-hint">Ej. <strong>M-</strong> → las ventas saldrán como M-{{ now()->format('Ymd') }}-0001. Debe ser único.</span>
+        </div>
     </div>
+
     <div class="field">
-        <label for="sale_prefix">Prefijo de venta *</label>
-        <input
-            id="sale_prefix"
-            type="text"
-            name="sale_prefix"
-            value="{{ $prefixValue }}"
-            required
-            maxlength="10"
-            placeholder="M-"
-            autocomplete="off"
-            style="text-transform:uppercase"
-        >
-        <p class="muted" style="margin:.35rem 0 0">Ej. <strong>M-</strong> → las ventas saldrán como M-{{ now()->format('Ymd') }}-0001. Debe ser único.</p>
+        <label for="name" class="required">Nombre</label>
+        <input id="name" type="text" name="name" value="{{ old('name', $seller?->name) }}" required autocomplete="off">
+    </div>
+
+    <div class="grid-2">
+        <div class="field">
+            <label for="phone">Teléfono</label>
+            <input id="phone" type="text" name="phone" value="{{ old('phone', $seller?->phone) }}" autocomplete="off">
+        </div>
+        <div class="field">
+            <label for="email">Email</label>
+            <input id="email" type="email" name="email" value="{{ old('email', $seller?->email) }}" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="field mb-0">
+        <label for="notes">Notas</label>
+        <textarea id="notes" name="notes">{{ old('notes', $seller?->notes) }}</textarea>
     </div>
 </div>
 
-<div class="field">
-    <label for="name">Nombre *</label>
-    <input id="name" type="text" name="name" value="{{ old('name', $seller?->name) }}" required autocomplete="off">
-</div>
-
-<div class="grid-2">
-    <div class="field">
-        <label for="phone">Teléfono</label>
-        <input id="phone" type="text" name="phone" value="{{ old('phone', $seller?->phone) }}" autocomplete="off">
-    </div>
-    <div class="field">
-        <label for="email">Email</label>
-        <input id="email" type="email" name="email" value="{{ old('email', $seller?->email) }}" autocomplete="off">
-    </div>
-</div>
-
-<div class="field">
-    <label for="notes">Notas</label>
-    <textarea id="notes" name="notes">{{ old('notes', $seller?->notes) }}</textarea>
-</div>
-
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb;border:2px solid var(--signal)">
-    <strong>Cliente vinculado</strong>
-    <p class="muted" style="margin:.35rem 0 1rem">
+<div class="form-section">
+    <h2 class="form-section-title">Cliente vinculado</h2>
+    <p class="small muted">
         Si el vendedor también es cliente (ej. Fatima), vincúlalo para compensar la liquidación contra su deuda de consignación.
     </p>
     @if ($seller?->customer)
-        <p style="margin:0 0 .75rem">
+        <p class="small">
             Ahora:
             <a href="{{ route('sales.customers.show', $seller->customer) }}">
                 <strong>{{ $seller->customer->code }} — {{ $seller->customer->name }}</strong>
             </a>
         </p>
     @endif
-    <div class="field" style="margin:0">
+    <div class="field mb-0">
         <label for="customer_id">Elegir cliente</label>
         <select id="customer_id" name="customer_id">
             <option value="">— Sin vincular —</option>
@@ -82,31 +85,31 @@
     </div>
 </div>
 
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
-    <strong>Liquidación</strong>
-    <p class="muted" style="margin:.35rem 0 1rem">
+<div class="form-section">
+    <h2 class="form-section-title">Liquidación</h2>
+    <p class="small muted">
         Externos: se liquida margen real c/IVA menos costo de devoluciones.
         Internos: salario del período.
         Si tiene comisión, se suma a la liquidación.
     </p>
-    <div class="field">
-        <label>Tipo *</label>
-        <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-top:.4rem">
-            <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
+    <div class="field" role="radiogroup" aria-labelledby="seller-type-label">
+        <label id="seller-type-label" class="required">Tipo</label>
+        <div class="cluster">
+            <label class="check">
                 <input type="radio" name="type" value="external" @checked(old('type', $seller?->type ?? 'external') === 'external') data-seller-type>
                 Externo
             </label>
-            <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
+            <label class="check">
                 <input type="radio" name="type" value="internal" @checked(old('type', $seller?->type ?? 'external') === 'internal') data-seller-type>
                 Interno
             </label>
         </div>
     </div>
-    <div class="grid-2" id="internal-pay-fields" style="{{ old('type', $seller?->type ?? 'external') === 'internal' ? '' : 'display:none' }}">
-        <div class="field">
+    <div class="grid-2" id="internal-pay-fields" @style(['display:none' => old('type', $seller?->type ?? 'external') !== 'internal'])>
+        <div class="field mb-0">
             <label for="salary_amount">Salario base del período (USD)</label>
             <input id="salary_amount" type="number" min="0" step="0.01" name="salary_amount" value="{{ old('salary_amount', $seller?->salary_amount) }}">
-            <p class="muted" style="margin:.35rem 0 0">Se usa como default al liquidar (puedes cambiarlo en cada liquidación).</p>
+            <span class="field-hint">Se usa como default al liquidar (puedes cambiarlo en cada liquidación).</span>
         </div>
     </div>
 </div>
@@ -115,38 +118,39 @@
     $commissionEnabled = (bool) old('commission_enabled', $seller?->commission_enabled ?? false);
     $commissionType = old('commission_type', $seller?->commission_type ?? \App\Models\Seller::COMMISSION_PERCENT);
 @endphp
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
+<div class="form-section">
+    <h2 class="form-section-title">Comisión</h2>
     <input type="hidden" name="commission_enabled" value="0">
-    <label style="display:flex;align-items:center;gap:.5rem;font-weight:600">
+    <label class="check">
         <input type="checkbox" name="commission_enabled" value="1" id="commission_enabled" @checked($commissionEnabled)>
         Tiene comisión por venta
     </label>
-    <p class="muted" style="margin:.35rem 0 0">Se calcula sobre las ventas entregadas del período al hacer la liquidación (semanal, mensual o personalizada).</p>
+    <span class="field-hint">Se calcula sobre las ventas entregadas del período al hacer la liquidación (semanal, mensual o personalizada).</span>
 
-    <div id="commission-fields" style="margin-top:1rem;{{ $commissionEnabled ? '' : 'display:none' }}">
+    <div id="commission-fields" class="mt-4" @style(['display:none' => ! $commissionEnabled])>
         <div class="grid-2">
-            <div class="field">
+            <div class="field mb-0">
                 <label for="commission_type">Cómo se calcula</label>
-                <select id="commission_type" name="commission_type">
+                <select id="commission_type" name="commission_type" data-no-search>
                     @foreach (\App\Models\Seller::COMMISSION_TYPES as $value => $label)
                         <option value="{{ $value }}" @selected($commissionType === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
-            <div class="field">
+            <div class="field mb-0">
                 <label for="commission_value" id="commission_value_label">{{ $commissionType === \App\Models\Seller::COMMISSION_PER_SALE ? 'Monto por venta (USD)' : 'Porcentaje (%)' }}</label>
                 <input id="commission_value" type="number" min="0" step="0.01" name="commission_value" value="{{ old('commission_value', $seller?->commission_value) }}">
-                <p class="muted" style="margin:.35rem 0 0" id="commission_value_help">
+                <span class="field-hint" id="commission_value_help">
                     {{ $commissionType === \App\Models\Seller::COMMISSION_PER_SALE ? 'Ej. 0.50 = $0.50 por cada venta entregada.' : 'Ej. 5 = 5% del total c/IVA de cada venta entregada.' }}
-                </p>
+                </span>
             </div>
         </div>
     </div>
 </div>
 
-<div class="field">
+<div class="field mb-0">
     <input type="hidden" name="is_active" value="0">
-    <label>
+    <label class="check">
         <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $seller?->is_active ?? true))>
         Activo
     </label>

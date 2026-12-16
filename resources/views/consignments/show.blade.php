@@ -3,86 +3,79 @@
 @section('title', $consignment->number)
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>{{ $consignment->number }}</h1>
-        <p class="muted">
-            {{ $consignment->delivered_at?->format('d/m/Y H:i') }} ·
-            {{ $consignment->partyLabel() }}
-        </p>
-    </div>
-    <div class="actions">
-        <a class="btn btn-secondary" href="{{ route('consignments.index') }}">Lista</a>
+<x-page-header :title="$consignment->number"
+               :subtitle="$consignment->delivered_at?->format('d/m/Y H:i').' · '.$consignment->partyLabel()"
+               :back="route('consignments.index')" backLabel="Lista">
+    <x-slot:actions>
         @if ($consignment->canVoid())
             <form method="POST" action="{{ route('consignments.void', $consignment) }}" onsubmit="return confirm('¿Anular consignación y restaurar stock pendiente?')">
                 @csrf
-                <button class="btn btn-danger" type="submit">Anular</button>
+                <button class="btn btn-danger-outline" type="submit">Anular</button>
             </form>
         @endif
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($errors->has('consignment') || $errors->has('payment') || $errors->has('return'))
-    <div class="errors" style="margin-bottom:1rem">
+    <x-alert tone="danger">
         {{ $errors->first('consignment') ?: ($errors->first('payment') ?: $errors->first('return')) }}
-    </div>
+    </x-alert>
 @endif
 
-<div class="meta" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
-    <div class="card">
-        Estado
-        <strong>
-            <span class="badge {{ $consignment->isVoided() ? 'badge-off' : ($consignment->status === 'settled' ? 'badge-ok' : 'badge-warn') }}">
-                {{ $consignment->statusLabel() }}
-            </span>
-        </strong>
-    </div>
-    <div class="card">Entregado<strong>{{ money($consignment->total_with_vat) }}</strong></div>
-    <div class="card">Devuelto<strong>{{ money($consignment->returned_with_vat) }}</strong></div>
-    <div class="card">Pagado<strong>{{ money($consignment->paid_with_vat) }}</strong></div>
-    <div class="card">Saldo adeudado<strong style="color:var(--danger)">{{ money($consignment->balance_with_vat) }}</strong></div>
+<div class="kpis">
+    <x-kpi label="Estado">@include('consignments._status')</x-kpi>
+    <x-kpi label="Entregado c/IVA" :value="money($consignment->total_with_vat)" />
+    <x-kpi label="Devuelto c/IVA" :value="money($consignment->returned_with_vat)" />
+    <x-kpi label="Pagado c/IVA" :value="money($consignment->paid_with_vat)" tone="ok" />
+    <x-kpi label="Saldo adeudado" :value="money($consignment->balance_with_vat)" tone="danger" hint="Entregado − devuelto − pagado" accent />
 </div>
 
 @if ($consignment->notes)
-    <div class="card" style="margin-bottom:1rem"><strong>Notas:</strong> {{ $consignment->notes }}</div>
+    <div class="card mb-4">
+        <span class="eyebrow">Notas</span>
+        {{ $consignment->notes }}
+    </div>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <h2 style="margin-top:0;font-size:1.1rem">Productos</h2>
-    <table>
+<div class="card card-flush mb-4">
+    <div class="card-header"><h2>Productos</h2></div>
+    <x-table>
         <thead>
             <tr>
                 <th>Producto</th>
-                <th>Entregado</th>
-                <th>Devuelto</th>
-                <th>Pendiente</th>
-                <th>Precio c/IVA</th>
-                <th>Total línea</th>
+                <th class="num">Entregado</th>
+                <th class="num">Devuelto</th>
+                <th class="num" title="Entregado − devuelto">Pendiente</th>
+                <th class="num">Precio c/IVA</th>
+                <th class="num" title="Cantidad entregada × precio, con IVA">Total línea c/IVA</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($consignment->items as $item)
                 <tr>
-                    <td>{{ $item->product?->code }} — {{ $item->product?->name }}</td>
-                    <td>{{ $item->quantity }}</td>
-                    <td>{{ $item->quantity_returned }}</td>
-                    <td>{{ $item->quantityOutstanding() }}</td>
-                    <td>{{ money($item->unit_price_with_vat) }}</td>
-                    <td>{{ money($item->line_total_with_vat) }}</td>
+                    <td>
+                        <span class="cell-title">{{ $item->product?->name }}</span>
+                        <span class="cell-sub">{{ $item->product?->code }}</span>
+                    </td>
+                    <td class="num">{{ $item->quantity }}</td>
+                    <td class="num">{{ $item->quantity_returned }}</td>
+                    <td class="num strong">{{ $item->quantityOutstanding() }}</td>
+                    <td class="num"><x-money :value="$item->unit_price_with_vat" /></td>
+                    <td class="num"><x-money :value="$item->line_total_with_vat" /></td>
                 </tr>
             @endforeach
         </tbody>
-    </table>
+    </x-table>
 </div>
 
 <div class="grid-2">
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.1rem">Pagos</h2>
-        <table>
+    <section class="card" aria-labelledby="payments-heading">
+        <h2 id="payments-heading">Pagos</h2>
+        <x-table class="table-compact">
             <thead>
                 <tr>
                     <th>Fecha</th>
-                    <th>Monto</th>
+                    <th class="num">Monto c/IVA</th>
                     <th>Método</th>
                     <th>Notas</th>
                 </tr>
@@ -90,60 +83,62 @@
             <tbody>
                 @forelse ($consignment->payments as $payment)
                     <tr>
-                        <td>{{ $payment->paid_at?->format('d/m/Y H:i') }}</td>
-                        <td>{{ money($payment->amount) }}</td>
+                        <td class="nowrap">
+                            {{ $payment->paid_at?->format('d/m/Y') }}
+                            <span class="cell-sub">{{ $payment->paid_at?->format('H:i') }}</span>
+                        </td>
+                        <td class="num"><x-money :value="$payment->amount" /></td>
                         <td>{{ $paymentMethods[$payment->method] ?? $payment->method }}</td>
                         <td>{{ $payment->notes ?: '—' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="4" class="muted">Sin pagos.</td></tr>
+                    <x-empty :colspan="4" title="Sin pagos" />
                 @endforelse
             </tbody>
-        </table>
+        </x-table>
 
         @if ($consignment->canReceivePayment())
-            <form method="POST" action="{{ route('consignments.payments.store', $consignment) }}" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)">
+            <hr class="divider">
+            <form method="POST" action="{{ route('consignments.payments.store', $consignment) }}">
                 @csrf
-                <strong style="display:block;margin-bottom:.75rem">Registrar pago</strong>
+                <h3 class="form-section-title">Registrar pago</h3>
                 <div class="grid-2">
-                    <div class="field">
-                        <label for="paid_at">Fecha *</label>
+                    <x-field label="Fecha" for="paid_at" required>
                         <input id="paid_at" type="datetime-local" name="paid_at" value="{{ old('paid_at', now()->format('Y-m-d\\TH:i')) }}" required>
-                    </div>
-                    <div class="field">
-                        <label for="amount">Monto c/IVA *</label>
+                    </x-field>
+                    <x-field label="Monto c/IVA" for="amount" required>
                         <input id="amount" type="number" min="0.01" step="0.01" name="amount" value="{{ old('amount', number_format($consignment->balance_with_vat, 2, '.', '')) }}" required>
-                    </div>
+                    </x-field>
                 </div>
                 <div class="grid-2">
-                    <div class="field">
-                        <label for="method">Método *</label>
-                        <select id="method" name="method" required>
+                    <x-field label="Método" for="method" required>
+                        <select id="method" name="method" required data-no-search>
                             @foreach ($paymentMethods as $key => $label)
                                 <option value="{{ $key }}" @selected(old('method', 'cash') === $key)>{{ $label }}</option>
                             @endforeach
                         </select>
-                    </div>
-                    <div class="field">
-                        <label for="payment_notes">Notas</label>
+                    </x-field>
+                    <x-field label="Notas" for="payment_notes">
                         <input id="payment_notes" type="text" name="notes" value="{{ old('notes') }}">
-                    </div>
+                    </x-field>
                 </div>
                 <button class="btn" type="submit">Guardar pago</button>
             </form>
         @endif
-    </div>
+    </section>
 
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.1rem">Devoluciones</h2>
+    <section class="card" aria-labelledby="returns-heading">
+        <h2 id="returns-heading">Devoluciones</h2>
         @forelse ($consignment->returns as $return)
-            <div style="margin-bottom:1rem;padding-bottom:1rem;border-bottom:1px solid var(--line)">
-                <strong>{{ $return->returned_at?->format('d/m/Y H:i') }}</strong>
-                — {{ money($return->total_with_vat) }}
+            <div class="detail-box mb-3">
+                <div class="between">
+                    <strong>{{ $return->returned_at?->format('d/m/Y H:i') }}</strong>
+                    <x-money :value="$return->total_with_vat" class="strong" />
+                </div>
                 @if ($return->notes)
-                    <span class="muted">· {{ $return->notes }}</span>
+                    <span class="cell-sub">{{ $return->notes }}</span>
                 @endif
-                <ul style="margin:.4rem 0 0;padding-left:1.1rem">
+                <ul class="mt-2 mb-0 small">
                     @foreach ($return->items as $rItem)
                         <li>
                             {{ $rItem->consignmentItem?->product?->code }}:
@@ -153,36 +148,33 @@
                 </ul>
             </div>
         @empty
-            <p class="muted">Sin devoluciones.</p>
+            <x-empty title="Sin devoluciones" />
         @endforelse
 
         @if ($consignment->canReturn())
-            <form method="POST" action="{{ route('consignments.returns.store', $consignment) }}" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)">
+            <hr class="divider">
+            <form method="POST" action="{{ route('consignments.returns.store', $consignment) }}">
                 @csrf
-                <strong style="display:block;margin-bottom:.75rem">Registrar devolución</strong>
-                <div class="field">
-                    <label for="returned_at">Fecha *</label>
+                <h3 class="form-section-title">Registrar devolución</h3>
+                <x-field label="Fecha" for="returned_at" required>
                     <input id="returned_at" type="datetime-local" name="returned_at" value="{{ old('returned_at', now()->format('Y-m-d\\TH:i')) }}" required>
-                </div>
-                @foreach ($consignment->items as $index => $item)
-                    @if ($item->quantityOutstanding() > 0)
-                        <div class="grid-2" style="align-items:end">
-                            <div class="field">
-                                <label>{{ $item->product?->code }} — pendiente {{ $item->quantityOutstanding() }}</label>
+                </x-field>
+                <div class="grid-2">
+                    @foreach ($consignment->items as $index => $item)
+                        @if ($item->quantityOutstanding() > 0)
+                            <x-field :label="$item->product?->code.' — pendiente '.$item->quantityOutstanding()" :for="'return-qty-'.$index" :hint="'Máx. '.$item->quantityOutstanding()">
                                 <input type="hidden" name="items[{{ $index }}][consignment_item_id]" value="{{ $item->id }}">
-                                <input type="number" min="0" max="{{ $item->quantityOutstanding() }}" name="items[{{ $index }}][quantity]" value="{{ old('items.'.$index.'.quantity', 0) }}">
-                            </div>
-                            <p class="muted" style="margin:0 0 .9rem">Máx. {{ $item->quantityOutstanding() }}</p>
-                        </div>
-                    @endif
-                @endforeach
-                <div class="field">
-                    <label for="return_notes">Motivo / notas</label>
-                    <input id="return_notes" type="text" name="notes" value="{{ old('notes') }}">
+                                <input id="return-qty-{{ $index }}" type="number" min="0" max="{{ $item->quantityOutstanding() }}" name="items[{{ $index }}][quantity]" value="{{ old('items.'.$index.'.quantity', 0) }}">
+                            </x-field>
+                        @endif
+                    @endforeach
                 </div>
+                <x-field label="Motivo / notas" for="return_notes">
+                    <input id="return_notes" type="text" name="notes" value="{{ old('notes') }}">
+                </x-field>
                 <button class="btn btn-secondary" type="submit">Guardar devolución</button>
             </form>
         @endif
-    </div>
+    </section>
 </div>
 @endsection

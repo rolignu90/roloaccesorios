@@ -9,51 +9,54 @@
     );
 @endphp
 
-<div class="topbar">
-    <div>
-        <h1>Productos</h1>
-        <p class="muted">Árbol con proveedores · precios c/IVA · alertas de stock</p>
-    </div>
-    <div class="actions">
-        <form id="labels-form" method="GET" action="{{ route('inventory.products.labels') }}" target="_blank" style="display:contents">
+<x-page-header title="Productos" subtitle="Árbol con proveedores. Precios de venta con IVA; alerta cuando el stock baja del mínimo.">
+    <x-slot:actions>
+        <form id="labels-form" method="GET" action="{{ route('inventory.products.labels') }}" target="_blank" class="m-0">
             <button class="btn btn-secondary" type="submit" id="labels-btn" disabled>Imprimir etiquetas (<span id="labels-count">0</span>)</button>
         </form>
-        <a class="btn btn-secondary" href="{{ route('inventory.products.export', request()->only(['q', 'show_inactive'])) }}">Exportar precios</a>
-        <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-prices') }}">Precios masivos</a>
-        <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>
+        <details class="action-menu">
+            <summary class="btn btn-secondary">Precios y promos ▾</summary>
+            <div class="action-menu-panel">
+                <a href="{{ route('inventory.products.export', request()->only(['q', 'show_inactive'])) }}">Exportar precios</a>
+                <a href="{{ route('inventory.products.bulk-prices') }}">Precios masivos</a>
+                <a href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>
+            </div>
+        </details>
         <a class="btn btn-secondary" href="{{ route('inventory.stock.create') }}">Entrada de stock</a>
         <a class="btn" href="{{ route('inventory.products.create') }}">Nuevo producto</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($lowStockProducts->isNotEmpty())
-    <div class="errors" style="margin-bottom:1rem">
-        <strong>Alerta de stock mínimo ({{ $lowStockProducts->count() }}):</strong>
-        <ul>
+    <x-alert tone="danger">
+        <strong>Alerta de stock mínimo ({{ $lowStockProducts->count() }})</strong>
+        <ul class="mt-1 mb-0">
             @foreach ($lowStockProducts as $low)
                 <li>
                     <a href="{{ route('inventory.products.show', $low) }}">{{ $low->code }} — {{ $low->name }}</a>
-                    · stock {{ (int) ($low->stock_on_hand ?? 0) }} / mín. {{ $low->min_stock }} {{ $low->unit }}
+                    <span class="muted">· stock {{ (int) ($low->stock_on_hand ?? 0) }} / mín. {{ $low->min_stock }} {{ $low->unit }}</span>
                 </li>
             @endforeach
         </ul>
-    </div>
+    </x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('inventory.products.index') }}">
-        <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar por código o nombre">
-        <label style="display:flex;align-items:center;gap:.4rem;white-space:nowrap">
-            <input type="checkbox" name="show_inactive" value="1" @checked(request()->boolean('show_inactive'))>
-            Ver inactivos
-        </label>
-        <button class="btn" type="submit">Buscar</button>
+<div class="card filter-card">
+    <form class="filters" method="GET" action="{{ route('inventory.products.index') }}" role="search" aria-label="Buscar productos">
+        <x-field label="Buscar" for="f-q" class="filter-wide">
+            <input id="f-q" type="search" name="q" value="{{ request('q') }}" placeholder="Código o nombre">
+        </x-field>
+        <div class="filters-actions">
+            <label class="check"><input type="checkbox" name="show_inactive" value="1" @checked(request()->boolean('show_inactive'))> Ver inactivos</label>
+            <button class="btn" type="submit">Buscar</button>
+            @if (request()->filled('q') || request()->boolean('show_inactive'))
+                <a class="btn btn-ghost" href="{{ route('inventory.products.index') }}">Limpiar</a>
+            @endif
+        </div>
     </form>
     @if ($products->isNotEmpty())
-        <div style="display:flex;gap:1rem;align-items:center;margin-top:.6rem;font-size:.9rem">
-            <label style="display:flex;align-items:center;gap:.4rem;margin:0">
-                <input type="checkbox" id="labels-page-all"> Seleccionar esta página para etiquetas
-            </label>
+        <div class="cluster filter-note">
+            <label class="check small"><input type="checkbox" id="labels-page-all"> Seleccionar esta página para etiquetas</label>
             <a href="#" id="labels-clear" class="muted" hidden>Limpiar selección</a>
         </div>
     @endif
@@ -71,7 +74,7 @@
         <article class="tree-node">
             <div class="tree-product">
                 <div class="tree-product-main">
-                    <label class="tree-product-code" style="display:flex;align-items:center;gap:.4rem;cursor:pointer">
+                    <label class="check tree-product-code">
                         <input type="checkbox" class="label-pick" value="{{ $product->id }}" aria-label="Seleccionar {{ $product->code }} para etiquetas">
                         {{ $product->code }}
                     </label>
@@ -79,41 +82,39 @@
                         {{ $product->name }}
                     </a>
                     <div class="tree-product-meta">
-                        <span class="badge">Venta {{ money($product->salePriceWithVat()) }} c/IVA</span>
+                        <x-badge tone="dark" plain>Venta {{ money($product->salePriceWithVat()) }} c/IVA</x-badge>
                         @if ($product->hasActivePromo())
-                            <span class="badge badge-warn">{{ $product->promoBadgeLabel() }}</span>
+                            <x-badge tone="accent">{{ $product->promoBadgeLabel() }}</x-badge>
                         @endif
                         @if ($product->free_shipping)
-                            <span class="badge badge-ok">Envío gratis</span>
+                            <x-badge tone="info">Envío gratis</x-badge>
                         @endif
                         @if ($product->on_demand)
-                            <span class="badge badge-warn">On demand</span>
+                            <x-badge tone="warn">On demand</x-badge>
                         @endif
                         @if ($avgPurchase !== null)
-                            <span class="badge {{ $hasVaryingPrices ? 'badge-warn' : '' }}">
+                            <x-badge :tone="$hasVaryingPrices ? 'warn' : 'neutral'" plain title="{{ $hasVaryingPrices ? 'Promedio de los precios de compra de sus proveedores' : 'Precio de compra' }}">
                                 {{ $hasVaryingPrices ? 'Prom. compra' : 'Compra' }} {{ money($avgPurchase) }}
-                            </span>
+                            </x-badge>
                         @endif
-                        <span class="badge {{ $product->on_demand ? '' : ($lowStock ? 'badge-warn' : 'badge-ok') }}">
+                        <x-badge :tone="$product->on_demand ? 'neutral' : ($lowStock ? 'warn' : 'ok')">
                             @if ($product->on_demand)
                                 Stock opcional {{ $stock }}
                             @else
                                 Stock {{ $stock }} {{ $product->unit }}
                             @endif
-                        </span>
-                        <span class="badge">Mín. {{ $product->min_stock }}</span>
+                        </x-badge>
+                        <x-badge plain title="Stock mínimo antes de alertar">Mín. {{ $product->min_stock }}</x-badge>
                         @if ($lowStock)
-                            <span class="badge badge-off">Alerta stock</span>
+                            <x-badge tone="danger">Alerta stock</x-badge>
                         @endif
-                        <span class="badge {{ $product->is_active ? 'badge-ok' : 'badge-off' }}">
-                            {{ $product->is_active ? 'Activo' : 'Inactivo' }}
-                        </span>
+                        <x-badge :tone="$product->is_active ? 'ok' : 'neutral'">{{ $product->is_active ? 'Activo' : 'Inactivo' }}</x-badge>
                     </div>
                 </div>
                 <div class="tree-product-actions">
-                    <a class="btn btn-secondary" href="{{ route('inventory.stock.create', ['product_id' => $product->id]) }}">Stock</a>
-                    <a class="btn btn-secondary" href="{{ route('inventory.products.duplicate', $product) }}">Duplicar</a>
-                    <a class="btn" href="{{ route('inventory.products.edit', $product) }}">Editar</a>
+                    <a class="btn btn-sm btn-ghost" href="{{ route('inventory.stock.create', ['product_id' => $product->id]) }}">Stock</a>
+                    <a class="btn btn-sm btn-ghost" href="{{ route('inventory.products.duplicate', $product) }}">Duplicar</a>
+                    <a class="btn btn-sm btn-secondary" href="{{ route('inventory.products.edit', $product) }}">Editar</a>
                 </div>
             </div>
 
@@ -123,9 +124,9 @@
                         <div class="tree-accordion-summary">
                             <strong>Proveedores ({{ $supplierCount }})</strong>
                             @if ($hasVaryingPrices)
-                                <span class="badge badge-warn">Precios distintos · prom. {{ money($avgPurchase) }}</span>
+                                <x-badge tone="warn">Precios distintos · prom. {{ money($avgPurchase) }}</x-badge>
                             @elseif ($avgPurchase !== null)
-                                <span class="badge">Compra {{ money($avgPurchase) }}</span>
+                                <x-badge plain>Compra {{ money($avgPurchase) }}</x-badge>
                             @endif
                         </div>
                         <span class="tree-accordion-chevron" aria-hidden="true"></span>
@@ -139,15 +140,15 @@
                                             <div class="tree-child-title">
                                                 {{ $row->supplier?->name ?: 'Proveedor' }}
                                                 @if ($row->is_preferred)
-                                                    <span class="badge badge-ok">Preferido</span>
+                                                    <x-badge tone="ok">Preferido</x-badge>
                                                 @endif
                                             </div>
-                                            <div class="muted">{{ $row->supplier?->code }}</div>
+                                            <span class="cell-sub">{{ $row->supplier?->code }}</span>
                                         </div>
                                         @can('inventory.costs')
-                                            <div>
-                                                <span class="muted">Compra</span>
-                                                <strong style="display:block">{{ money($row->purchase_price) }}</strong>
+                                            <div class="text-right">
+                                                <span class="cell-sub">Compra</span>
+                                                <strong class="tabular">{{ money($row->purchase_price) }}</strong>
                                             </div>
                                         @endcan
                                     </div>
@@ -161,11 +162,11 @@
             @endif
         </article>
     @empty
-        <div class="card muted">Aún no hay productos. Crea el primero para empezar el inventario.</div>
+        <x-empty class="card" title="Sin productos">Aún no hay productos. Crea el primero para empezar el inventario.</x-empty>
     @endforelse
 </div>
 
-<div style="margin-top:1rem">{{ $products->links() }}</div>
+{{ $products->links() }}
 
 <script>
 (() => {

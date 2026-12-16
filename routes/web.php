@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Accounting\AccountingController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\Auth\AccountController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Consignments\ConsignmentController;
@@ -52,6 +53,14 @@ Route::middleware(['auth', 'account'])->group(function () {
     Route::get('mi-cuenta', [AccountController::class, 'edit'])->name('account.edit');
     Route::put('mi-cuenta/password', [AccountController::class, 'updatePassword'])->name('account.password');
     Route::put('mi-cuenta/pin', [AccountController::class, 'updatePin'])->name('account.pin');
+
+    Route::prefix('asistente')->name('assistant.')->middleware('permission:assistant.use')->group(function () {
+        Route::get('/', [AssistantController::class, 'index'])->name('index');
+        Route::post('/', [AssistantController::class, 'send'])->middleware('throttle:20,1')->name('send');
+        Route::post('reiniciar', [AssistantController::class, 'reset'])->name('reset');
+        Route::post('acciones/{action}/confirmar', [AssistantController::class, 'confirm'])->name('confirm');
+        Route::post('acciones/{action}/cancelar', [AssistantController::class, 'cancel'])->name('cancel');
+    });
 
     Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::middleware('permission:inventory.view')->group(function () {
@@ -271,6 +280,7 @@ Route::middleware(['auth', 'account'])->group(function () {
             Route::post('shipments', [LogisticsShipmentController::class, 'store'])->name('shipments.store');
             Route::post('shipments/send-sistrack', [LogisticsShipmentController::class, 'sendManyToSistrack'])->name('shipments.send-sistrack');
             Route::post('shipments/sync-sistrack-status', [LogisticsShipmentController::class, 'syncManySistrackStatus'])->name('shipments.sync-sistrack-status');
+            Route::get('shipments/{shipment}/duplicate', [LogisticsShipmentController::class, 'duplicate'])->name('shipments.duplicate');
             Route::get('shipments/{shipment}/edit', [LogisticsShipmentController::class, 'edit'])->name('shipments.edit');
             Route::put('shipments/{shipment}', [LogisticsShipmentController::class, 'update'])->name('shipments.update');
             Route::post('shipments/{shipment}/send-sistrack', [LogisticsShipmentController::class, 'sendToSistrack'])->name('shipments.send-sistrack.one');

@@ -3,30 +3,36 @@
 @section('title', 'Rectificar entrada')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Rectificar entrada</h1>
-        <p class="muted">Lote {{ $lot->lot_number }} · {{ $lot->product?->code }} — {{ $lot->product?->name }}</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('inventory.stock.index') }}">Volver</a>
-</div>
+<x-page-header title="Rectificar entrada" :back="route('inventory.stock.index')" backLabel="Entradas de stock">
+    <p class="page-header-sub">Lote <span class="mono">{{ $lot->lot_number }}</span> · {{ $lot->product?->code }} — {{ $lot->product?->name }}</p>
+    <x-slot:actions>
+        <a class="btn btn-secondary" href="{{ route('inventory.stock.index') }}">Volver</a>
+    </x-slot:actions>
+</x-page-header>
 
 @if (! $unused)
-    <div class="errors" style="margin-bottom:1rem">
+    <x-alert tone="danger">
         <strong>Este lote ya tiene salidas ({{ $soldQty }} unidades vendidas).</strong>
         Solo puedes ajustar la cantidad restante. No se puede anular la entrada completa.
-    </div>
+    </x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <h2 style="margin-top:0;font-size:1.05rem">Código de barras del proveedor</h2>
-    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
-        <input id="barcode" type="text" autocomplete="off" autofocus style="flex:1;min-width:220px;margin:0"
-               placeholder="Escanea el código (se vincula a {{ $lot->product?->code }} al instante)">
-        <button class="btn btn-secondary" type="button" id="barcode-link">Vincular</button>
+<section class="card mb-4" aria-labelledby="barcode-title">
+    <div class="card-header">
+        <h2 id="barcode-title">Código de barras del proveedor</h2>
+        <span class="muted">Se guarda al instante; no necesitas guardar la rectificación.</span>
     </div>
-    <div id="barcode-status" style="margin-top:.5rem;font-size:.9rem;font-weight:600" hidden></div>
-    <div class="muted" style="margin-top:.5rem;font-size:.88rem">
+    <div class="filters">
+        <x-field label="Escanear o escribir código" for="barcode" class="filter-wide">
+            <input id="barcode" type="text" autocomplete="off" autofocus
+                   placeholder="Se vincula a {{ $lot->product?->code }} al instante">
+        </x-field>
+        <div class="filters-actions">
+            <button class="btn btn-secondary" type="button" id="barcode-link">Vincular</button>
+        </div>
+    </div>
+    <div id="barcode-status" class="strong mt-2" role="status" hidden></div>
+    <p class="small muted mt-3 mb-0">
         Vinculados a este producto:
         <span id="barcode-list">
             @forelse ($lot->product?->barcodes ?? [] as $barcode)
@@ -35,76 +41,79 @@
                 <span data-empty>ninguno</span>
             @endforelse
         </span>
-        · Se guarda con el proveedor de este lote ({{ $lot->supplier?->name ?? '—' }}). No necesitas guardar la rectificación.
-    </div>
-</div>
+        · Se guarda con el proveedor de este lote ({{ $lot->supplier?->name ?? '—' }}).
+    </p>
+</section>
 
 <div class="card">
+    <div class="card-header">
+        <h2>{{ $unused ? 'Datos de la entrada' : 'Ajustar cantidad restante' }}</h2>
+    </div>
     <form method="POST" action="{{ route('inventory.stock.update', $lot) }}">
         @csrf
         @method('PUT')
 
         @if ($unused)
             <div class="grid-2">
-                <div class="field">
-                    <label for="supplier_id">Proveedor *</label>
-                    <select id="supplier_id" name="supplier_id" required>
+                <x-field label="Proveedor" for="supplier_id" required>
+                    <select id="supplier_id" name="supplier_id" required @if ($lot->product->productSuppliers->count() <= 5) data-no-search @endif>
                         @foreach ($lot->product->productSuppliers as $row)
                             <option value="{{ $row->supplier_id }}" @selected(old('supplier_id', $lot->supplier_id) == $row->supplier_id)>
                                 {{ $row->supplier?->code }} — {{ $row->supplier?->name }}
                             </option>
                         @endforeach
                     </select>
-                </div>
-                <div class="field">
-                    <label for="received_at">Fecha de recepción *</label>
+                </x-field>
+                <x-field label="Fecha de recepción" for="received_at" required>
                     <input id="received_at" type="date" name="received_at" value="{{ old('received_at', $lot->received_at?->toDateString()) }}" required>
-                </div>
+                </x-field>
             </div>
             <div class="grid-2">
-                <div class="field">
-                    <label for="quantity">Cantidad *</label>
+                <x-field label="Cantidad (unidades)" for="quantity" required>
                     <input id="quantity" type="number" min="1" name="quantity" value="{{ old('quantity', $lot->quantity_received) }}" required>
-                </div>
-                <div class="field">
-                    <label for="purchase_price">Precio de compra (USD) *</label>
+                </x-field>
+                <x-field label="Precio de compra por unidad" for="purchase_price" required>
                     <input id="purchase_price" type="number" min="0" step="0.01" name="purchase_price" value="{{ old('purchase_price', $lot->purchase_price) }}" required>
-                </div>
+                </x-field>
             </div>
-            <div class="field">
-                <label for="invoice_reference">Factura / referencia</label>
+            <x-field label="Factura / referencia" for="invoice_reference">
                 <input id="invoice_reference" type="text" name="invoice_reference" value="{{ old('invoice_reference', $lot->invoice_reference) }}">
-            </div>
+            </x-field>
         @else
-            <div class="meta" style="margin-bottom:1rem">
-                <div class="card">Recibido<strong>{{ $lot->quantity_received }}</strong></div>
-                <div class="card">Vendido<strong>{{ $soldQty }}</strong></div>
-                <div class="card">Restante actual<strong>{{ $lot->quantity_remaining }}</strong></div>
+            <div class="kpis">
+                <x-kpi label="Recibido" :value="$lot->quantity_received" hint="unidades" />
+                <x-kpi label="Vendido" :value="$soldQty" hint="unidades" />
+                <x-kpi label="Restante actual" :value="$lot->quantity_remaining" hint="unidades" accent />
             </div>
-            <div class="field">
-                <label for="quantity_remaining">Nueva cantidad restante *</label>
+            <x-field label="Nueva cantidad restante" for="quantity_remaining" required hint="Si aumentas, se suma stock. Si reduces, no puede quedar bajo 0.">
                 <input id="quantity_remaining" type="number" min="0" name="quantity_remaining" value="{{ old('quantity_remaining', $lot->quantity_remaining) }}" required>
-                <p class="muted" style="margin:.35rem 0 0">Si aumentas, se suma stock. Si reduces, no puede quedar bajo 0.</p>
-            </div>
+            </x-field>
         @endif
 
-        <div class="field">
-            <label for="notes">Motivo / notas</label>
+        <x-field label="Motivo / notas" for="notes">
             <textarea id="notes" name="notes" placeholder="Ej. Se capturó mal la cantidad">{{ old('notes') }}</textarea>
-        </div>
+        </x-field>
 
-        <button class="btn" type="submit">Guardar rectificación</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('inventory.stock.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Guardar rectificación</button>
+        </div>
     </form>
 
     @if ($unused)
-        <form method="POST" action="{{ route('inventory.stock.destroy', $lot) }}" style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--line)" onsubmit="return confirm('¿Anular esta entrada por completo?')">
+        <hr class="divider">
+        <form method="POST" action="{{ route('inventory.stock.destroy', $lot) }}" onsubmit="return confirm('¿Anular esta entrada por completo?')">
             @csrf
             @method('DELETE')
-            <div class="field">
-                <label for="reason">Anular entrada (solo si no se ha vendido nada)</label>
-                <input id="reason" type="text" name="reason" placeholder="Motivo de anulación">
+            <h3 class="form-section-title text-danger">Anular entrada</h3>
+            <div class="filters">
+                <x-field label="Motivo de anulación (solo si no se ha vendido nada)" for="reason" class="filter-wide">
+                    <input id="reason" type="text" name="reason" placeholder="Ej. Entrada duplicada">
+                </x-field>
+                <div class="filters-actions">
+                    <button class="btn btn-danger" type="submit">Anular entrada</button>
+                </div>
             </div>
-            <button class="btn btn-danger" type="submit">Anular entrada</button>
         </form>
     @endif
 </div>

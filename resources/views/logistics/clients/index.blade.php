@@ -3,68 +3,69 @@
 @section('title', 'Clientes logísticos')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Clientes logísticos</h1>
-        <p class="muted">Empresas que usan tu cuenta {{ courier_name() }} · comisión por envío</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Clientes logísticos" subtitle="Empresas que usan tu cuenta {{ courier_name() }} · comisión por envío">
+    <x-slot:actions>
         @can('logistics.settlements')
             <a class="btn btn-secondary" href="{{ route('logistics.settlements.index') }}">Liquidaciones</a>
         @endcan
         @can('logistics.clients')
             <a class="btn" href="{{ route('logistics.clients.create') }}">Nueva empresa</a>
         @endcan
+    </x-slot:actions>
+</x-page-header>
+
+<form class="card filter-card" method="GET" action="{{ route('logistics.clients.index') }}" role="search" aria-label="Buscar empresas">
+    <div class="filters">
+        <x-field label="Buscar" for="f-q" class="filter-wide">
+            <input id="f-q" type="text" name="q" value="{{ request('q') }}" placeholder="Código, nombre, teléfono o email">
+        </x-field>
+        <div class="filters-actions">
+            <button class="btn" type="submit">Buscar</button>
+            @if (filled(request('q')))
+                <a class="btn btn-ghost" href="{{ route('logistics.clients.index') }}">Limpiar</a>
+            @endif
+        </div>
     </div>
-</div>
+</form>
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('logistics.clients.index') }}">
-        <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar código, nombre, teléfono o email">
-        <button class="btn" type="submit">Buscar</button>
-    </form>
-</div>
-
-<div class="card">
-    <table>
+<div class="card card-flush">
+    <x-table>
         <thead>
             <tr>
                 <th>Código</th>
                 <th>Nombre</th>
-                <th>Comisión</th>
-                <th>Courier</th>
-                <th>Envíos</th>
+                <th title="Tu comisión por envío; se descuenta del COD">Tu comisión</th>
+                <th>Courier por defecto</th>
+                <th class="num">Envíos</th>
                 <th>Estado</th>
-                <th></th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($clients as $client)
-                <tr>
-                    <td>{{ $client->code }}</td>
-                    <td><a href="{{ route('logistics.clients.show', $client) }}">{{ $client->name }}</a></td>
+                <tr @class(['row-muted' => ! $client->is_active])>
+                    <td><span class="code-tag">{{ $client->code }}</span></td>
+                    <td><a class="strong" href="{{ route('logistics.clients.show', $client) }}">{{ $client->name }}</a></td>
                     <td>{{ $client->commissionSummary() }}</td>
                     <td>{{ $client->defaultShippingCarrier?->name ?? '—' }}</td>
-                    <td>{{ $client->shipments_count }}</td>
+                    <td class="num">{{ $client->shipments_count }}</td>
                     <td>
-                        <span class="badge {{ $client->is_active ? 'badge-ok' : 'badge-off' }}">
-                            {{ $client->is_active ? 'Activo' : 'Inactivo' }}
-                        </span>
+                        <x-badge :tone="$client->is_active ? 'ok' : 'neutral'">{{ $client->is_active ? 'Activo' : 'Inactivo' }}</x-badge>
                     </td>
-                    <td class="actions">
+                    <td class="actions-cell">
                         @can('logistics.create')
-                            <a href="{{ route('logistics.shipments.create', ['client_id' => $client->id]) }}">Nuevo envío</a>
+                            <a class="btn btn-sm btn-ghost" href="{{ route('logistics.shipments.create', ['client_id' => $client->id]) }}">Nuevo envío</a>
                         @endcan
                         @can('logistics.clients')
-                            <a href="{{ route('logistics.clients.edit', $client) }}">Editar</a>
+                            <a class="btn btn-sm btn-ghost" href="{{ route('logistics.clients.edit', $client) }}">Editar</a>
                         @endcan
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="muted">Sin clientes logísticos aún.</td></tr>
+                <x-empty :colspan="7" title="Sin clientes logísticos aún">Crea una empresa para registrar sus envíos.</x-empty>
             @endforelse
         </tbody>
-    </table>
-    {{ $clients->links() }}
+    </x-table>
+    <div class="card-footer">{{ $clients->links() }}</div>
 </div>
 @endsection

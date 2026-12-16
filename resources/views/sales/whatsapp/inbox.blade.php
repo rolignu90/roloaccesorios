@@ -3,52 +3,46 @@
 @section('title', 'Bandeja WhatsApp')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Bandeja WhatsApp</h1>
-        <p class="muted">Mensajes de la Cloud API oficial. No se crean ventas solas ni se envía a T&amp;T.</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('sales.whatsapp.create') }}">Pegar chat</a>
-</div>
+<x-page-header title="Bandeja WhatsApp" subtitle="Mensajes de la Cloud API oficial. No se crean ventas solas ni se envía a T&T.">
+    <x-slot:actions>
+        <a class="btn btn-secondary" href="{{ route('sales.whatsapp.create') }}">Pegar chat</a>
+    </x-slot:actions>
+</x-page-header>
 
 @if (! $configured)
-    <div class="card" style="margin-bottom:1rem">
-        <strong>Falta configurar Meta</strong>
-        <p class="muted" style="margin:.5rem 0 0">Webhook: <code>{{ url('/api/whatsapp/webhook') }}</code>. Guía: <code>docs/whatsapp-cloud-api.md</code>.</p>
-    </div>
+    <x-alert tone="warn">
+        <strong>Falta configurar Meta.</strong>
+        Webhook: <code>{{ url('/api/whatsapp/webhook') }}</code>. Guía: <code>docs/whatsapp-cloud-api.md</code>.
+    </x-alert>
 @endif
 
-<div class="card">
-    <div class="table-wrap">
-        <table>
-            <thead>
+<section class="card card-flush" aria-label="Conversaciones">
+    <x-table>
+        <thead>
+            <tr>
+                <th>Contacto</th>
+                <th>Teléfono</th>
+                <th>Último mensaje</th>
+                <th class="num">Mensajes</th>
+                <th><span class="sr-only">Acciones</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($conversations as $row)
                 <tr>
-                    <th>Contacto</th>
-                    <th>Teléfono</th>
-                    <th>Último mensaje</th>
-                    <th>Msgs</th>
-                    <th></th>
+                    <td><span class="cell-title">{{ $row->contact_name ?: '—' }}</span></td>
+                    <td class="tabular nowrap">{{ $row->localPhone() ?: $row->wa_from ?: $row->conversation_key }}</td>
+                    <td>
+                        <span class="nowrap">{{ $row->received_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</span>
+                        <span class="cell-sub">{{ \Illuminate\Support\Str::limit($row->body ?: '['.$row->type.']', 80) }}</span>
+                    </td>
+                    <td class="num">{{ $counts[$row->conversation_key] ?? 0 }}</td>
+                    <td class="actions-cell"><a class="btn btn-sm btn-secondary" href="{{ route('sales.whatsapp.inbox.show', $row->conversation_key) }}">Abrir</a></td>
                 </tr>
-            </thead>
-            <tbody>
-                @forelse ($conversations as $row)
-                    <tr>
-                        <td>{{ $row->contact_name ?: '—' }}</td>
-                        <td>{{ $row->localPhone() ?: $row->wa_from ?: $row->conversation_key }}</td>
-                        <td>
-                            <div>{{ $row->received_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</div>
-                            <div class="muted">{{ \Illuminate\Support\Str::limit($row->body ?: '['.$row->type.']', 80) }}</div>
-                        </td>
-                        <td>{{ $counts[$row->conversation_key] ?? 0 }}</td>
-                        <td><a href="{{ route('sales.whatsapp.inbox.show', $row->conversation_key) }}">Abrir</a></td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="5" class="muted">Todavía no llega ningún mensaje. Cuando Meta verifique el webhook, aparecen aquí.</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-</div>
+            @empty
+                <x-empty :colspan="5" title="Sin mensajes">Todavía no llega ningún mensaje. Cuando Meta verifique el webhook, aparecen aquí.</x-empty>
+            @endforelse
+        </tbody>
+    </x-table>
+</section>
 @endsection

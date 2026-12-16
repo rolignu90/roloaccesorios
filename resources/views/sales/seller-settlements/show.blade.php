@@ -3,92 +3,93 @@
 @section('title', $settlement->number)
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>{{ $settlement->number }}</h1>
-        <p class="muted">
-            {{ $settlement->seller?->code }} — {{ $settlement->seller?->name }}
-            · {{ $settlement->sellerTypeLabel() }}
-            · {{ $settlement->periodLabel() }}
-            ({{ $settlement->period_from->format('d/m/Y') }} – {{ $settlement->period_to->format('d/m/Y') }})
-        </p>
-    </div>
-    <div class="actions">
-        <a class="btn btn-secondary" href="{{ route('sales.seller-settlements.index') }}">Historial</a>
+@php
+    $paymentMethodLabel = $settlement->payment_method
+        ? (config('sales.payment_methods', [])[$settlement->payment_method] ?? $settlement->payment_method)
+        : null;
+@endphp
+
+<x-page-header
+    :title="$settlement->number"
+    :subtitle="($settlement->seller?->code).' — '.($settlement->seller?->name).' · '.$settlement->sellerTypeLabel().' · '.$settlement->periodLabel().' ('.$settlement->period_from->format('d/m/Y').' – '.$settlement->period_to->format('d/m/Y').')'"
+    :back="route('sales.seller-settlements.index')"
+    backLabel="Historial"
+>
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('sales.seller-settlements.create', ['seller_id' => $settlement->seller_id]) }}">Nueva</a>
         @unless ($settlement->isVoided())
             <form method="POST" action="{{ route('sales.seller-settlements.void', $settlement) }}" onsubmit="return confirm('¿Anular esta liquidación? Las ventas volverán a estar disponibles.')">
                 @csrf
-                <button class="btn" type="submit" style="background:var(--danger)">Anular</button>
+                <button class="btn btn-danger" type="submit">Anular</button>
             </form>
         @endunless
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if (session('success'))
-    <div class="flash" style="margin-bottom:1rem">{{ session('success') }}</div>
+    <x-alert tone="ok">{{ session('success') }}</x-alert>
 @endif
 @if ($errors->any())
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">{{ $errors->first() }}</div>
+    <x-alert tone="danger">{{ $errors->first() }}</x-alert>
 @endif
 
-<div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-    <div class="card">Estado
-        <strong>
-            <span class="badge {{ $settlement->isVoided() ? 'badge-off' : 'badge-ok' }}">
-                {{ $settlement->isVoided() ? 'Anulada' : 'Pagada' }}
-            </span>
-        </strong>
-    </div>
-    <div class="card">A pagar<strong>{{ money($settlement->amount_due) }}</strong></div>
-    <div class="card">A consignación<strong>{{ money($settlement->applied_to_consignments) }}</strong></div>
-    <div class="card">Efectivo<strong>{{ money($settlement->cash_paid) }}</strong></div>
-    <div class="card">Pagado<strong>{{ optional($settlement->paid_at)->format('d/m/Y H:i') ?: '—' }}</strong></div>
+<div class="kpis">
+    <x-kpi label="Estado">
+        <x-badge :tone="$settlement->isVoided() ? 'neutral' : 'ok'">{{ $settlement->isVoided() ? 'Anulada' : 'Pagada' }}</x-badge>
+    </x-kpi>
+    <x-kpi label="A pagar" :value="money($settlement->amount_due)" accent />
+    <x-kpi label="A consignación" :value="money($settlement->applied_to_consignments)" hint="Aplicado a la deuda del cliente vinculado" />
+    <x-kpi label="Efectivo" :value="money($settlement->cash_paid)" :hint="$paymentMethodLabel" />
+    <x-kpi label="Pagado" :value="optional($settlement->paid_at)->format('d/m/Y H:i') ?: '—'" />
 </div>
 
-<div class="card" style="margin-bottom:1rem">
+<section class="card mb-4" aria-labelledby="settlement-summary-title">
+    <div class="card-header"><h2 id="settlement-summary-title">Resumen</h2></div>
     <div class="grid-2">
-        <div>
-            <p><strong>Ventas:</strong> {{ $settlement->sales_count }} · Total {{ money($settlement->sales_total) }}</p>
-            <p>COGS ventas: {{ money($settlement->sales_cogs) }}</p>
-            <p>Margen real c/IVA: {{ money($settlement->sales_real_margin_with_vat) }}</p>
-            <p>
-                <strong>Cliente vinculado:</strong>
-                @if ($settlement->linkedCustomer)
-                    {{ $settlement->linkedCustomer->code }} — {{ $settlement->linkedCustomer->name }}
-                @else
-                    —
-                @endif
-            </p>
-        </div>
-        <div>
-            <p><strong>Devoluciones:</strong> {{ $settlement->returns_count }}</p>
-            <p>Costo devoluciones: {{ money($settlement->returns_cost_total) }}</p>
+        <dl class="summary">
+            <div><dt>Ventas entregadas</dt><dd>{{ $settlement->sales_count }}</dd></div>
+            <div><dt title="Productos con IVA + envío cobrado">Total cobrado de ventas</dt><dd><x-money :value="$settlement->sales_total" /></dd></div>
+            <div><dt title="Costo de los productos vendidos">COGS ventas</dt><dd><x-money :value="$settlement->sales_cogs" /></dd></div>
+            <div><dt title="Total cobrado − COGS − costo del courier">Margen real c/IVA</dt><dd><x-money :value="$settlement->sales_real_margin_with_vat" /></dd></div>
+            <div>
+                <dt>Cliente vinculado</dt>
+                <dd>
+                    @if ($settlement->linkedCustomer)
+                        {{ $settlement->linkedCustomer->code }} — {{ $settlement->linkedCustomer->name }}
+                    @else
+                        —
+                    @endif
+                </dd>
+            </div>
+        </dl>
+        <dl class="summary">
+            <div><dt>Devoluciones</dt><dd>{{ $settlement->returns_count }}</dd></div>
+            <div><dt>Costo devoluciones</dt><dd><x-money :value="$settlement->returns_cost_total" /></dd></div>
             @if ($settlement->seller_type === 'internal')
-                <p>Salario: {{ money($settlement->salary_amount) }}</p>
+                <div><dt>Salario</dt><dd><x-money :value="$settlement->salary_amount" /></dd></div>
             @endif
             @if ($settlement->hasCommission())
-                <p>Comisión ({{ $settlement->commissionLabel() }}): <strong>{{ money($settlement->commission_amount) }}</strong></p>
+                <div><dt>Comisión ({{ $settlement->commissionLabel() }})</dt><dd class="strong"><x-money :value="$settlement->commission_amount" /></dd></div>
                 @if ($settlement->expense)
-                    <p class="muted">Registrada como gasto {{ $settlement->expense->reference }} · {{ $settlement->expense->expense_date?->format('d/m/Y') }}</p>
+                    <div><dt class="small">Registrada como gasto</dt><dd class="small muted">{{ $settlement->expense->reference }} · {{ $settlement->expense->expense_date?->format('d/m/Y') }}</dd></div>
                 @endif
             @endif
-            <p>Método efectivo: {{ $settlement->payment_method ?: '—' }}</p>
-        </div>
+            <div><dt>Método efectivo</dt><dd>{{ $paymentMethodLabel ?: '—' }}</dd></div>
+        </dl>
     </div>
     @if ($settlement->notes)
-        <p style="margin-bottom:0"><strong>Notas:</strong> {{ $settlement->notes }}</p>
+        <p class="mt-4 mb-0"><strong>Notas:</strong> {{ $settlement->notes }}</p>
     @endif
-</div>
+</section>
 
 @if ($settlement->consignmentPayments->isNotEmpty())
-    <div class="card" style="margin-bottom:1rem">
-        <h2 style="margin-top:0;font-size:1.1rem">Pagos aplicados a consignación</h2>
-        <table>
+    <section class="card card-flush mb-4" aria-labelledby="settlement-consignments-title">
+        <div class="card-header"><h2 id="settlement-consignments-title">Pagos aplicados a consignación</h2></div>
+        <x-table>
             <thead>
                 <tr>
                     <th>Consignación</th>
-                    <th>Monto</th>
+                    <th class="num">Monto</th>
                     <th>Fecha</th>
                 </tr>
             </thead>
@@ -97,52 +98,63 @@
                     <tr>
                         <td>
                             @if ($payment->consignment)
-                                <a href="{{ route('consignments.show', $payment->consignment) }}">{{ $payment->consignment->number }}</a>
+                                <a class="strong" href="{{ route('consignments.show', $payment->consignment) }}">{{ $payment->consignment->number }}</a>
                             @else
                                 —
                             @endif
                         </td>
-                        <td>{{ money($payment->amount) }}</td>
-                        <td>{{ optional($payment->paid_at)->format('d/m/Y H:i') }}</td>
+                        <td class="num"><x-money :value="$payment->amount" /></td>
+                        <td>
+                            {{ optional($payment->paid_at)->format('d/m/Y') }}
+                            <span class="cell-sub">{{ optional($payment->paid_at)->format('H:i') }}</span>
+                        </td>
                     </tr>
                 @endforeach
             </tbody>
-        </table>
-    </div>
+        </x-table>
+    </section>
 @endif
 
-<div class="card">
-    <h2 style="margin-top:0;font-size:1.1rem">Detalle</h2>
-    <table>
+<section class="card card-flush" aria-labelledby="settlement-items-title">
+    <div class="card-header"><h2 id="settlement-items-title">Detalle</h2></div>
+    <x-table>
         <thead>
             <tr>
                 <th>Tipo</th>
                 <th>Venta</th>
-                <th>Total</th>
-                <th>COGS</th>
-                <th>Margen / carrier</th>
+                <th class="num" title="Productos con IVA + envío cobrado">Total cobrado</th>
+                <th class="num" title="Costo de los productos">COGS</th>
+                <th class="num" title="Venta: margen real c/IVA. Devolución: costo del courier.">Margen real / courier</th>
             </tr>
         </thead>
         <tbody>
-            @foreach ($settlement->items as $item)
+            @forelse ($settlement->items as $item)
                 <tr>
-                    <td>{{ $item->item_type === 'return' ? 'Devolución' : 'Venta' }}</td>
-                    <td>
-                        <a href="{{ route('sales.sales.show', $item->sale) }}">{{ $item->sale?->number }}</a>
-                        <div class="muted">{{ $item->sale?->customer?->name }}</div>
-                    </td>
-                    <td>{{ money($item->sale_total) }}</td>
-                    <td>{{ money($item->cogs_total) }}</td>
                     <td>
                         @if ($item->item_type === 'return')
-                            Carrier {{ money($item->carrier_cost_total) }}
+                            <x-badge tone="danger">Devolución</x-badge>
                         @else
-                            {{ money($item->real_margin_with_vat) }}
+                            <x-badge tone="ok">Venta</x-badge>
+                        @endif
+                    </td>
+                    <td>
+                        <a class="cell-title" href="{{ route('sales.sales.show', $item->sale) }}">{{ $item->sale?->number }}</a>
+                        <span class="cell-sub">{{ $item->sale?->customer?->name }}</span>
+                    </td>
+                    <td class="num"><x-money :value="$item->sale_total" /></td>
+                    <td class="num"><x-money :value="$item->cogs_total" /></td>
+                    <td class="num">
+                        @if ($item->item_type === 'return')
+                            <span class="muted small">Courier</span> <x-money :value="$item->carrier_cost_total" />
+                        @else
+                            <x-money :value="$item->real_margin_with_vat" />
                         @endif
                     </td>
                 </tr>
-            @endforeach
+            @empty
+                <x-empty :colspan="5" title="Sin ventas ni devoluciones en esta liquidación." />
+            @endforelse
         </tbody>
-    </table>
-</div>
+    </x-table>
+</section>
 @endsection

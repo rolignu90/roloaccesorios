@@ -35,194 +35,175 @@
         'worstKey' => $worstKey,
     ];
 @endphp
-<div class="topbar">
-    <div>
-        <h1>Contabilidad · Por período</h1>
-        <p class="muted">Compara por {{ strtolower($groupLabels[$groupBy] ?? 'día') }}. <strong>Esperado</strong> = si todo se entrega · <strong>Real</strong> = solo entregadas − gastos − flete de devoluciones.</p>
-    </div>
-    <div class="actions">
+@php
+    $tipReal = 'Margen real = total cobrado (productos c/IVA + envío cobrado) − COGS − costo del courier y comisión COD.';
+    $tipCogs = 'Costo de lo vendido (FIFO).';
+@endphp
+<x-page-header title="Contabilidad · Por período">
+    <p class="page-header-sub">Compara por {{ strtolower($groupLabels[$groupBy] ?? 'día') }}. <strong>Esperado</strong> = si todo se entrega · <strong>Real</strong> = solo entregadas − gastos − flete de devoluciones.</p>
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('accounting.dashboard') }}">Resumen</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard') }}">Resultado</a>
         <a class="btn btn-secondary" href="{{ route('costs.sellers') }}">Por vendedor</a>
         <a class="btn btn-secondary" href="{{ route('costs.channels') }}">Por entrega</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card" style="margin-bottom:1rem">
+<section class="card filter-card" aria-label="Período">
     @include('accounting._periods')
-    <form class="search" method="GET" action="{{ route('costs.periods') }}" style="flex-wrap:wrap">
-        <select name="group">
-            @foreach ($groupLabels as $value => $label)
-                <option value="{{ $value }}" @selected($groupBy === $value)>Por {{ strtolower($label) }}</option>
-            @endforeach
-        </select>
-        <label class="muted" for="from">Desde</label>
-        <input id="from" type="date" name="from" value="{{ $from->toDateString() }}">
-        <label class="muted" for="to">Hasta</label>
-        <input id="to" type="date" name="to" value="{{ $to->toDateString() }}">
-        <button class="btn" type="submit">Filtrar</button>
+    <form method="GET" action="{{ route('costs.periods') }}" role="search" aria-label="Filtrar por período">
+        <div class="filters">
+            <x-field label="Agrupar" for="f-group">
+                <select id="f-group" name="group" data-no-search>
+                    @foreach ($groupLabels as $value => $label)
+                        <option value="{{ $value }}" @selected($groupBy === $value)>Por {{ strtolower($label) }}</option>
+                    @endforeach
+                </select>
+            </x-field>
+            <x-field label="Desde" for="from"><input id="from" type="date" name="from" value="{{ $from->toDateString() }}"></x-field>
+            <x-field label="Hasta" for="to"><input id="to" type="date" name="to" value="{{ $to->toDateString() }}"></x-field>
+            <div class="filters-actions"><button class="btn" type="submit">Filtrar</button></div>
+        </div>
     </form>
-</div>
+</section>
 
 @if ($monthlyRows->isNotEmpty())
-    <div class="card" style="margin-bottom:1rem">
-        <div class="topbar" style="margin-bottom:.5rem">
+    <section class="card mb-4">
+        <div class="card-header">
             <div>
-                <h2 style="margin:0;font-size:1.15rem">Ventas y ganancias por mes</h2>
-                <p class="muted" style="margin:.35rem 0 0">
+                <h2>Ventas y margen real por mes</h2>
+                <span class="muted">
                     {{ $monthlyRows->first()?->label }} – {{ $monthlyRows->last()?->label }}.
                     Barras = ventas · líneas = margen real y resultado (después de gastos/devoluciones).
-                </p>
+                </span>
             </div>
         </div>
-        <div class="meta" style="margin:0 0 1rem">
+        <div class="kpis">
             @if ($bestMonth)
-                <div class="card">Mejor mes (ventas)
-                    <strong>{{ $bestMonth->label }}</strong>
-                    <div class="muted" style="margin-top:.35rem;font-size:.85rem;font-weight:500">
-                        {{ money($bestMonth->sales_total_with_vat) }} · ganancia {{ money($bestMonth->real_margin_with_vat) }}
-                    </div>
-                </div>
+                <x-kpi label="Mejor mes (ventas)" tone="ok" :value="$bestMonth->label" :hint="money($bestMonth->sales_total_with_vat).' · margen real '.money($bestMonth->real_margin_with_vat)" />
             @endif
             @if ($worstMonth)
-                <div class="card">Mes más bajo (ventas)
-                    <strong>{{ $worstMonth->label }}</strong>
-                    <div class="muted" style="margin-top:.35rem;font-size:.85rem;font-weight:500">
-                        {{ money($worstMonth->sales_total_with_vat) }} · ganancia {{ money($worstMonth->real_margin_with_vat) }}
-                    </div>
-                </div>
+                <x-kpi label="Mes más bajo (ventas)" tone="danger" :value="$worstMonth->label" :hint="money($worstMonth->sales_total_with_vat).' · margen real '.money($worstMonth->real_margin_with_vat)" />
             @endif
-            <div class="card">Promedio ventas
-                <strong>{{ money($monthlyRows->avg('sales_total_with_vat')) }}</strong>
-                <div class="muted" style="margin-top:.35rem;font-size:.85rem;font-weight:500">
-                    Ganancia prom. {{ money($monthlyRows->avg('real_margin_with_vat')) }}
-                </div>
-            </div>
-            <div class="card">Promedio resultado
-                <strong>{{ money($monthlyRows->avg('net_result_with_vat')) }}</strong>
-                <div class="muted" style="margin-top:.35rem;font-size:.85rem;font-weight:500">
-                    Tras gastos y devoluciones
-                </div>
-            </div>
+            <x-kpi label="Promedio ventas" :value="money($monthlyRows->avg('sales_total_with_vat'))" :hint="'Margen real prom. '.money($monthlyRows->avg('real_margin_with_vat'))" />
+            <x-kpi label="Promedio resultado" :value="money($monthlyRows->avg('net_result_with_vat'))" hint="Tras gastos y devoluciones" />
         </div>
+        {{-- Chart.js needs a sized, positioned box --}}
         <div style="position:relative;height:min(400px,60vh)">
-            <canvas id="chart-monthly-sales" aria-label="Gráfico de ventas y ganancias por mes"></canvas>
+            <canvas id="chart-monthly-sales" aria-label="Gráfico de ventas y margen real por mes"></canvas>
         </div>
-    </div>
+    </section>
 @endif
 
-<div class="meta">
-    <div class="card"># Ventas (esperado)<strong>{{ $totals->sales_count }}</strong><span class="muted">abiertas + entregadas</span></div>
-    <div class="card">Ventas c/IVA<strong>{{ money($totals->sales_total_with_vat) }}</strong></div>
-    <div class="card">Margen esperado c/IVA<strong>{{ money($totals->real_margin_with_vat) }}</strong></div>
-    <div class="card">Resultado esperado<strong>{{ money($totals->net_result_with_vat) }}</strong><span class="muted">si todo llega</span></div>
-    <div class="card">Margen real c/IVA<strong>{{ money($totals->realized_margin_with_vat ?? 0) }}</strong><span class="muted">solo entregadas</span></div>
-    <div class="card">Resultado real<strong @style(['color: var(--danger)' => ($totals->net_result_realized_with_vat ?? 0) < 0])>{{ money($totals->net_result_realized_with_vat ?? 0) }}</strong><span class="muted">tiempo real</span></div>
-    <div class="card">Pendientes<strong>{{ (int) ($totals->pending_sales_count ?? 0) }}</strong><span class="muted">{{ money($totals->pending_margin_with_vat ?? 0) }} margen</span></div>
-    <div class="card"># Devoluciones<strong>{{ $totals->returns_count }}</strong></div>
-    <div class="card">Pérdida devoluciones<strong style="color:var(--danger)">{{ money($totals->returns_loss) }}</strong></div>
-    <div class="card">Gastos<strong>{{ money($totals->expenses_total) }}</strong></div>
+<div class="kpis">
+    <x-kpi label="# Ventas (esperado)" :value="$totals->sales_count" hint="abiertas + entregadas" />
+    <x-kpi label="Productos c/IVA" :value="money($totals->sales_total_with_vat)" />
+    <x-kpi label="Margen real esperado" :value="money($totals->real_margin_with_vat)" hint="abiertas + entregadas" :title="$tipReal" />
+    <x-kpi label="Resultado esperado" accent :value="money($totals->net_result_with_vat)" hint="si todo llega" />
+    <x-kpi label="Margen real (entregadas)" :value="money($totals->realized_margin_with_vat ?? 0)" hint="solo entregadas" :title="$tipReal" />
+    <x-kpi label="Resultado real" accent :tone="($totals->net_result_realized_with_vat ?? 0) < 0 ? 'danger' : null" :value="money($totals->net_result_realized_with_vat ?? 0)" hint="tiempo real" />
+    <x-kpi label="Pendientes" tone="warn" :value="(int) ($totals->pending_sales_count ?? 0)" :hint="money($totals->pending_margin_with_vat ?? 0).' margen real'" />
+    <x-kpi label="# Devoluciones" :value="$totals->returns_count" />
+    <x-kpi label="Pérdida devoluciones" tone="danger" :value="money($totals->returns_loss)" />
+    <x-kpi label="Gastos" :value="money($totals->expenses_total)" />
 </div>
 
 @if ($rows->isNotEmpty())
-    <div class="card" style="margin-bottom:1rem">
-        <h2 style="margin-top:0;font-size:1.1rem">Ventas vs margen vs resultado</h2>
-        <p class="muted" style="margin:.25rem 0 1rem">Compara dinero por {{ strtolower($groupLabels[$groupBy] ?? 'período') }}.</p>
-        <div style="position:relative;height:min(360px,55vh)">
-            <canvas id="chart-money" aria-label="Gráfico de ventas y ganancias"></canvas>
+    <section class="card mb-4">
+        <div class="card-header">
+            <h2>Ventas vs margen vs resultado</h2>
+            <span class="muted">Compara dinero por {{ strtolower($groupLabels[$groupBy] ?? 'período') }}.</span>
         </div>
-    </div>
+        <div style="position:relative;height:min(360px,55vh)">
+            <canvas id="chart-money" aria-label="Gráfico de ventas, margen y resultado"></canvas>
+        </div>
+    </section>
 
-    <div class="grid-2" style="margin-bottom:1rem">
-        <div class="card">
-            <h2 style="margin-top:0;font-size:1.1rem"># Ventas</h2>
+    <div class="grid-2 mb-4">
+        <section class="card">
+            <div class="card-header"><h2># Ventas</h2></div>
             <div style="position:relative;height:min(280px,45vh)">
                 <canvas id="chart-count" aria-label="Gráfico de cantidad de ventas"></canvas>
             </div>
-        </div>
-        <div class="card">
-            <h2 style="margin-top:0;font-size:1.1rem">Gastos y pérdida por devoluciones</h2>
+        </section>
+        <section class="card">
+            <div class="card-header"><h2>Gastos y pérdida por devoluciones</h2></div>
             <div style="position:relative;height:min(280px,45vh)">
                 <canvas id="chart-costs" aria-label="Gráfico de gastos y devoluciones"></canvas>
             </div>
-        </div>
+        </section>
     </div>
 @endif
 
-<div class="card">
-    <h2 style="margin-top:0;font-size:1.1rem">Detalle por {{ strtolower($groupLabels[$groupBy] ?? 'período') }}</h2>
-    <div style="overflow-x:auto">
-        <table>
-            <thead>
+<section class="card card-flush">
+    <div class="card-header"><h2>Detalle por {{ strtolower($groupLabels[$groupBy] ?? 'período') }}</h2></div>
+    <x-table class="table-compact">
+        <thead>
+            <tr>
+                <th rowspan="2">Período</th>
+                <th class="num" rowspan="2"># Ventas</th>
+                <th class="group" colspan="2" title="Solo productos, sin envío cobrado.">Productos</th>
+                <th class="num" rowspan="2" title="{{ $tipCogs }}">COGS</th>
+                <th class="num" rowspan="2" title="{{ $tipReal }} Ventas abiertas + entregadas.">Margen real esp.</th>
+                <th class="num" rowspan="2" title="Ventas confirmadas o en ruta.">Pend.</th>
+                <th class="group" colspan="2">Devoluciones</th>
+                <th class="num" rowspan="2">Gastos</th>
+                <th class="group" colspan="2">Resultado</th>
+            </tr>
+            <tr>
+                <th class="num">s/IVA</th>
+                <th class="num">c/IVA</th>
+                <th class="num">#</th>
+                <th class="num" title="Flete perdido en devoluciones.">Pérdida</th>
+                <th class="num" title="Si todo lo confirmado/en ruta se entrega.">Esperado</th>
+                <th class="num" title="Solo entregadas − gastos − flete de devoluciones.">Real</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($rows as $row)
                 <tr>
-                    <th>Período</th>
-                    <th style="text-align:right"># Ventas</th>
-                    <th style="text-align:right">Ventas s/IVA</th>
-                    <th style="text-align:right">Ventas c/IVA</th>
-                    <th style="text-align:right">COGS</th>
-                    <th style="text-align:right">Margen esp.</th>
-                    <th style="text-align:right">Pend.</th>
-                    <th style="text-align:right">Dev.</th>
-                    <th style="text-align:right">Pérdida dev.</th>
-                    <th style="text-align:right">Gastos</th>
-                    <th style="text-align:right">Resultado esp.</th>
-                    <th style="text-align:right">Resultado real</th>
+                    <td class="nowrap">
+                        <span class="cell-title">{{ $row->label }}</span>
+                        @if ($groupBy !== 'day')
+                            <span class="cell-sub">{{ \Illuminate\Support\Carbon::parse($row->period_start)->format('d/m/Y') }} – {{ \Illuminate\Support\Carbon::parse($row->period_end)->format('d/m/Y') }}</span>
+                        @endif
+                    </td>
+                    <td class="num">{{ $row->sales_count }}</td>
+                    <td class="num"><x-money :value="$row->sales_total" /></td>
+                    <td class="num"><x-money :value="$row->sales_total_with_vat" /></td>
+                    <td class="num"><x-money :value="$row->cogs_total" /></td>
+                    <td class="num"><x-money :value="$row->real_margin_with_vat" /></td>
+                    <td class="num">{{ (int) ($row->pending_sales_count ?? 0) }}</td>
+                    <td class="num">{{ $row->returns_count }}</td>
+                    <td class="num"><x-money :value="$row->returns_loss" /></td>
+                    <td class="num"><x-money :value="$row->expenses_total" /></td>
+                    <td class="num strong"><x-money :value="$row->net_result_with_vat" /></td>
+                    <td class="num strong"><x-money :value="$row->net_result_realized_with_vat ?? 0" /></td>
                 </tr>
-            </thead>
-            <tbody>
-                @forelse ($rows as $row)
-                    <tr>
-                        <td>
-                            <strong>{{ $row->label }}</strong>
-                            @if ($groupBy !== 'day')
-                                <div class="muted" style="font-size:.8rem">{{ \Illuminate\Support\Carbon::parse($row->period_start)->format('d/m/Y') }} – {{ \Illuminate\Support\Carbon::parse($row->period_end)->format('d/m/Y') }}</div>
-                            @endif
-                        </td>
-                        <td style="text-align:right">{{ $row->sales_count }}</td>
-                        <td style="text-align:right">{{ money($row->sales_total) }}</td>
-                        <td style="text-align:right">{{ money($row->sales_total_with_vat) }}</td>
-                        <td style="text-align:right">{{ money($row->cogs_total) }}</td>
-                        <td style="text-align:right">{{ money($row->real_margin_with_vat) }}</td>
-                        <td style="text-align:right">{{ (int) ($row->pending_sales_count ?? 0) }}</td>
-                        <td style="text-align:right">{{ $row->returns_count }}</td>
-                        <td style="text-align:right">{{ money($row->returns_loss) }}</td>
-                        <td style="text-align:right">{{ money($row->expenses_total) }}</td>
-                        <td style="text-align:right">
-                            <strong @style(['color: var(--danger)' => $row->net_result_with_vat < 0])>
-                                {{ money($row->net_result_with_vat) }}
-                            </strong>
-                        </td>
-                        <td style="text-align:right">
-                            <strong @style(['color: var(--danger)' => ($row->net_result_realized_with_vat ?? 0) < 0])>
-                                {{ money($row->net_result_realized_with_vat ?? 0) }}
-                            </strong>
-                        </td>
-                    </tr>
-                @empty
-                    <tr><td colspan="12" class="muted">Sin datos en el período.</td></tr>
-                @endforelse
-            </tbody>
-            @if ($rows->isNotEmpty())
-                <tfoot>
-                    <tr>
-                        <td><strong>Total</strong></td>
-                        <td style="text-align:right"><strong>{{ $totals->sales_count }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->sales_total) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->sales_total_with_vat) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->cogs_total) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->real_margin_with_vat) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ (int) ($totals->pending_sales_count ?? 0) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ $totals->returns_count }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->returns_loss) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->expenses_total) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->net_result_with_vat) }}</strong></td>
-                        <td style="text-align:right"><strong>{{ money($totals->net_result_realized_with_vat ?? 0) }}</strong></td>
-                    </tr>
-                </tfoot>
-            @endif
-        </table>
-    </div>
-</div>
+            @empty
+                <x-empty :colspan="12" title="Sin datos">No hay datos en el período.</x-empty>
+            @endforelse
+        </tbody>
+        @if ($rows->isNotEmpty())
+            <tfoot>
+                <tr>
+                    <td>Total</td>
+                    <td class="num">{{ $totals->sales_count }}</td>
+                    <td class="num"><x-money :value="$totals->sales_total" /></td>
+                    <td class="num"><x-money :value="$totals->sales_total_with_vat" /></td>
+                    <td class="num"><x-money :value="$totals->cogs_total" /></td>
+                    <td class="num"><x-money :value="$totals->real_margin_with_vat" /></td>
+                    <td class="num">{{ (int) ($totals->pending_sales_count ?? 0) }}</td>
+                    <td class="num">{{ $totals->returns_count }}</td>
+                    <td class="num"><x-money :value="$totals->returns_loss" /></td>
+                    <td class="num"><x-money :value="$totals->expenses_total" /></td>
+                    <td class="num"><x-money :value="$totals->net_result_with_vat" /></td>
+                    <td class="num"><x-money :value="$totals->net_result_realized_with_vat ?? 0" /></td>
+                </tr>
+            </tfoot>
+        @endif
+    </x-table>
+</section>
 
 @if ($rows->isNotEmpty() || $monthlyRows->isNotEmpty())
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
@@ -230,8 +211,9 @@
 (() => {
     const data = @json($chartPayload);
     const monthly = @json($monthlyChart);
-    const moneyTick = (value) => '$' + Number(value).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-    const moneyTip = (value) => '$' + Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    // Axis ticks: shared formatter without cents ("$1,234"); tooltips: full "$1,234.50".
+    const moneyTick = (value) => window.crmMoney(Math.round(Number(value))).replace(/\.00$/, '');
+    const moneyTip = (value) => window.crmMoney(value);
 
     const commonOptions = {
         responsive: true,
@@ -280,7 +262,7 @@
                 datasets: [
                     {
                         type: 'bar',
-                        label: 'Ventas c/IVA',
+                        label: 'Productos c/IVA',
                         data: monthly.salesWithVat,
                         backgroundColor: barColors,
                         borderRadius: 5,
@@ -289,7 +271,7 @@
                     },
                     {
                         type: 'line',
-                        label: 'Ganancia (margen real)',
+                        label: 'Margen real',
                         data: monthly.realMargin,
                         borderColor: '#0f766e',
                         backgroundColor: 'rgba(15, 118, 110, 0.12)',
@@ -402,7 +384,7 @@
                 datasets: [
                     {
                         type: 'bar',
-                        label: 'Ventas c/IVA',
+                        label: 'Productos c/IVA',
                         data: data.salesWithVat,
                         backgroundColor: 'rgba(17, 17, 17, 0.75)',
                         borderRadius: 4,
@@ -410,7 +392,7 @@
                     },
                     {
                         type: 'line',
-                        label: 'Margen esperado',
+                        label: 'Margen real esperado',
                         data: data.realMargin,
                         borderColor: '#0f766e',
                         backgroundColor: 'rgba(15, 118, 110, 0.15)',

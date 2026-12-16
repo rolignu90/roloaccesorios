@@ -2,85 +2,100 @@
 
 @section('title', 'Punto de venta')
 
-@section('content')
+@push('head')
 <style>
-    .pos { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 1rem; align-items: start; }
-    .pos-search { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
-    .pos-search #pos-scan-status { flex-basis: 100%; }
-    .pos-search input { flex: 1; font-size: 1.1rem; padding: .8rem 1rem; }
-    .pos-kind { display: flex; gap: .4rem; margin-bottom: .75rem; }
-    .pos-kind button { flex: 1; }
-    .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; max-height: 62vh; overflow: auto; padding: .15rem; }
+    /* Page-scoped POS layout: touch-first, 44px+ targets. Generic pieces come from crm.css. */
+    .pos { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); gap: var(--s-4); align-items: start; }
+    .pos-search { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-3); }
+    .pos-search input { flex: 1; min-height: 3.25rem; font-size: 1.1rem; padding: .8rem 1rem; }
+    .pos-scan-status { flex-basis: 100%; padding: .5rem .75rem; border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-line); font-weight: 600; font-size: .9rem; }
+    .pos-kind { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-bottom: var(--s-3); }
+    .pos-kind .btn { min-height: 2.9rem; }
+    .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-2); max-height: 62vh; overflow: auto; padding: 2px; }
     .pos-tile {
-        text-align: left; border: 1px solid var(--line); background: #fff; border-radius: var(--radius);
+        min-height: 5.5rem; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius);
         padding: .7rem .75rem; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: .3rem;
-        transition: border-color .15s ease, transform .15s ease;
+        transition: border-color var(--duration-fast) var(--ease), background var(--duration-fast) var(--ease);
     }
-    .pos-tile:hover { border-color: var(--signal); transform: translateY(-1px); }
-    .pos-tile[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
+    .pos-tile:hover { border-color: var(--signal); background: var(--surface-2); }
+    .pos-tile:active { background: var(--signal-soft); }
+    .pos-tile[disabled] { opacity: .45; cursor: not-allowed; background: var(--surface-2); }
     .pos-tile-name { font-weight: 600; font-size: .92rem; line-height: 1.2; }
-    .pos-tile-meta { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
-    .pos-tile-price { font-weight: 700; color: var(--ink); font-size: 1rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; }
+    .pos-tile-meta { display: flex; justify-content: space-between; gap: var(--s-2); font-size: .78rem; color: var(--muted); }
+    .pos-tile-price { margin-top: auto; font-weight: 700; font-size: 1.02rem; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; }
     .pos-price-old { text-decoration: line-through; color: var(--muted); font-weight: 500; font-size: .82rem; }
-    .pos-price-now { color: #b45309; }
-    .pos-tile-promo { align-self: flex-start; font-size: .72rem; }
-    .pos-promo-row { color: #b45309; font-weight: 600; }
-    .pos-cart { position: sticky; top: 1rem; }
-    .pos-lines { max-height: 34vh; overflow: auto; margin: 0 0 .75rem; }
-    .pos-line { display: grid; grid-template-columns: 1fr auto; gap: .35rem .75rem; padding: .6rem 0; border-bottom: 1px dashed var(--line); }
+    .pos-price-now { color: var(--signal-ink); }
+    .pos-tile-promo { align-self: flex-start; }
+    .pos-promo-row { color: var(--signal-ink); font-weight: 600; }
+    .pos-cart { position: sticky; top: var(--s-4); }
+    .pos-lines { max-height: 34vh; overflow: auto; margin: 0 0 var(--s-3); }
+    .pos-line { display: grid; grid-template-columns: 1fr auto; gap: .4rem .75rem; padding: .65rem 0; border-bottom: 1px dashed var(--line); }
     .pos-line-name { font-weight: 600; font-size: .92rem; }
     .pos-line-controls { display: flex; align-items: center; gap: .35rem; }
-    .pos-line-controls button { width: 2rem; height: 2rem; border-radius: .4rem; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 700; }
-    .pos-line-controls input { width: 3.2rem; text-align: center; padding: .3rem; }
-    .pos-line-price { width: 5.5rem; padding: .3rem .4rem; text-align: right; }
-    .pos-line-total { font-weight: 700; text-align: right; }
-    .pos-remove { background: none; border: 0; color: var(--danger); cursor: pointer; font-size: .8rem; padding: 0; }
-    .pos-totals { display: grid; gap: .3rem; margin: .5rem 0 1rem; }
-    .pos-totals div { display: flex; justify-content: space-between; }
-    .pos-total { font-size: 1.6rem; font-weight: 700; font-family: var(--font-display); letter-spacing: .02em; }
-    .pos-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-bottom: .75rem; }
-    .pos-methods button { padding: .75rem .5rem; border: 1px solid var(--line); background: #fff; border-radius: var(--radius); cursor: pointer; font: inherit; font-weight: 600; }
+    .pos-line-controls button { width: 2.75rem; height: 2.75rem; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font: inherit; font-weight: 700; font-size: 1.1rem; }
+    .pos-line-controls button:hover { border-color: var(--ink); background: var(--surface-3); }
+    .pos-line-controls input { width: 3.4rem; min-height: 2.75rem; text-align: center; padding: .3rem; }
+    .pos-line-controls .pos-line-price { width: 5.75rem; text-align: right; }
+    .pos-line-total { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+    .pos-remove { min-height: 2.75rem; padding: 0 .4rem; background: none; border: 0; color: var(--danger); cursor: pointer; font: inherit; font-size: .82rem; font-weight: 600; }
+    .pos-totals { display: grid; gap: .3rem; margin: var(--s-3) 0 var(--s-4); font-variant-numeric: tabular-nums; }
+    .pos-totals > div { display: flex; justify-content: space-between; align-items: baseline; }
+    .pos-totals .pos-grand { border-top: 1px solid var(--line-strong); padding-top: var(--s-2); margin-top: var(--s-1); font-weight: 600; }
+    .pos-total { font-size: 1.75rem; font-weight: 600; font-family: var(--font-display); letter-spacing: .02em; }
+    .pos-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); margin-bottom: var(--s-3); }
+    .pos-methods button { min-height: 3rem; padding: .5rem; border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--radius); cursor: pointer; font: inherit; font-weight: 600; transition: background var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease); }
+    .pos-methods button:hover { border-color: var(--ink); }
     .pos-methods button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-    .pos-quick { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0 .6rem; }
-    .pos-quick button { padding: .4rem .65rem; border: 1px solid var(--line); background: #fff; border-radius: .4rem; cursor: pointer; font: inherit; }
-    .pos-change { font-size: 1.25rem; font-weight: 700; }
-    .pos-checkout { width: 100%; font-size: 1.15rem; padding: 1rem; }
-    .pos-empty { padding: 2rem 0; text-align: center; color: var(--muted); }
-    .pos-session { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; font-size: .9rem; }
+    .pos-received { min-height: 3rem; font-size: 1.15rem; }
+    .pos-quick { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-2) 0 var(--s-3); }
+    .pos-quick button { min-height: 2.75rem; padding: .4rem .8rem; border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--radius); cursor: pointer; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .pos-quick button:hover { border-color: var(--ink); background: var(--surface-3); }
+    .pos-change-row { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 var(--s-3); }
+    .pos-change { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pos-checkout { width: 100%; min-height: 3.5rem; font-size: 1.15rem; }
+    .pos-empty { padding: 2rem 0; text-align: center; color: var(--muted); grid-column: 1 / -1; }
+    .pos-session { display: flex; gap: .35rem 1rem; flex-wrap: wrap; align-items: center; }
+    .pos-switch { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--s-5); max-width: 340px; width: 100%; box-shadow: var(--shadow-pop); }
+    .pos-switch::backdrop { background: rgba(17, 17, 17, .45); }
+    .pos-pin { min-height: 3.5rem; font-size: 1.6rem; letter-spacing: .4em; text-align: center; }
     @media (max-width: 1100px) { .pos { grid-template-columns: 1fr; } .pos-cart { position: static; } }
 </style>
+@endpush
 
-<div class="topbar">
-    <div>
-        <h1>Punto de venta · {{ $currentStore->name }}</h1>
-        @if ($session)
-            <p class="muted pos-session">
-                <span><span class="badge badge-ok">Caja abierta</span> {{ $session->number }}</span>
-                <span>Atiende: <strong>{{ auth()->user()->name }}</strong></span>
-                <span>Responsable de caja: {{ $session->cashier?->name ?? 'sin asignar' }}</span>
-                <span>Desde {{ $session->opened_at->format('d/m H:i') }}</span>
-                <span>{{ $summary['sales_count'] }} ventas · {{ money($summary['sales_total']) }}</span>
-                <span>Efectivo esperado: <strong>{{ money($summary['expected_cash']) }}</strong></span>
-            </p>
-        @else
-            <p class="muted">Abre la caja para empezar a cobrar.</p>
-        @endif
-    </div>
-    <div class="actions">
+@section('content')
+<x-page-header :title="'Punto de venta · '.$currentStore->name">
+    @if ($session)
+        <p class="page-header-sub pos-session">
+            <span><x-badge tone="ok">Caja abierta</x-badge> <span class="mono">{{ $session->number }}</span></span>
+            <span>Atiende: <strong>{{ auth()->user()->name }}</strong></span>
+            <span>Responsable de caja: {{ $session->cashier?->name ?? 'sin asignar' }}</span>
+            <span>Desde {{ $session->opened_at->format('d/m/Y H:i') }}</span>
+            <span title="Total cobrado en todas las formas de pago">{{ $summary['sales_count'] }} ventas · {{ money($summary['sales_total']) }}</span>
+            <span title="Fondo inicial + ventas en efectivo + entradas − salidas">Efectivo esperado: <strong>{{ money($summary['expected_cash']) }}</strong></span>
+        </p>
+    @else
+        <p class="page-header-sub">Abre la caja para empezar a cobrar.</p>
+    @endif
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('store.drawer') }}" id="pos-drawer-open">Abrir gaveta (F9)</a>
-        @if ($session)
-            <a class="btn btn-secondary" href="{{ route('store.cash.show', $session) }}">Caja / corte</a>
-        @endif
-        @if ($hasManyStores)
-            <a class="btn btn-secondary" href="{{ route('store.select') }}">Cambiar tienda</a>
-        @endif
         @if ($canSwitchUser)
             <button class="btn btn-secondary" type="button" id="pos-switch-open">Cambiar cajero (F8)</button>
         @endif
-        <a class="btn btn-secondary" href="{{ route('sales.sales.index', ['channel' => 'store']) }}">Ventas de tienda</a>
-        <a class="btn btn-secondary" href="{{ route('store.print-help') }}" title="Imprimir tickets sin diálogo en Windows + Edge">Impresión directa</a>
-    </div>
-</div>
+        <details class="action-menu">
+            <summary class="btn btn-secondary" aria-label="Más opciones">Más ▾</summary>
+            <div class="action-menu-panel">
+                @if ($session)
+                    <a href="{{ route('store.cash.show', $session) }}">Caja / corte</a>
+                @endif
+                @if ($hasManyStores)
+                    <a href="{{ route('store.select') }}">Cambiar tienda</a>
+                @endif
+                <a href="{{ route('sales.sales.index', ['channel' => 'store']) }}">Ventas de tienda</a>
+                <a href="{{ route('store.print-help') }}" title="Imprimir tickets sin diálogo en Windows + Edge">Impresión directa</a>
+            </div>
+        </details>
+    </x-slot:actions>
+</x-page-header>
 <script>
     document.addEventListener('keydown', (e) => {
         if (e.key === 'F9') { e.preventDefault(); window.location.href = document.getElementById('pos-drawer-open').href; }
@@ -88,16 +103,16 @@
 </script>
 
 @if ($canSwitchUser)
-    <dialog id="pos-switch" style="border:1px solid var(--line);border-radius:var(--radius);padding:1.25rem;max-width:320px;width:100%">
+    <dialog id="pos-switch" class="pos-switch" aria-labelledby="pos-switch-title">
         <form method="POST" action="{{ route('store.switch') }}">
             @csrf
-            <h2 style="margin-top:0;font-size:1.1rem">Cambiar cajero</h2>
-            <p class="muted" style="margin-top:0">Ahora: {{ auth()->user()->name }}. Ingresa tu PIN de caja.</p>
-            <input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="off" required
-                   style="width:100%;font-size:1.6rem;letter-spacing:.4em;text-align:center;padding:.6rem">
-            <div class="actions" style="margin-top:1rem">
-                <button class="btn" type="submit">Entrar</button>
+            <h2 id="pos-switch-title">Cambiar cajero</h2>
+            <p class="muted">Ahora: {{ auth()->user()->name }}. Ingresa tu PIN de caja.</p>
+            <label for="pos-switch-pin" class="sr-only">PIN de caja</label>
+            <input id="pos-switch-pin" class="pos-pin" type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="off" required>
+            <div class="form-actions">
                 <button class="btn btn-secondary" type="button" onclick="this.closest('dialog').close()">Cancelar</button>
+                <button class="btn" type="submit">Entrar</button>
             </div>
         </form>
     </dialog>
@@ -112,69 +127,64 @@
 @endif
 
 @if (! $session)
-    <div class="card" style="max-width:520px">
-        <h2 style="margin-top:0;font-size:1.1rem">Abrir caja de {{ $currentStore->name }}</h2>
+    <section class="card" style="max-width:520px" aria-labelledby="pos-open-title">
+        <div class="card-header"><h2 id="pos-open-title">Abrir caja de {{ $currentStore->name }}</h2></div>
         <form method="POST" action="{{ route('store.cash.open') }}">
             @csrf
             <input type="hidden" name="store_id" value="{{ $currentStore->id }}">
             <input type="hidden" name="redirect_to_pos" value="1">
-            <div class="field">
-                <label for="opening_amount">Fondo inicial en efectivo (USD) *</label>
-                <input id="opening_amount" type="number" step="0.01" min="0" name="opening_amount" value="{{ old('opening_amount', '0.00') }}" required autofocus>
-            </div>
-            <div class="field">
-                <label for="cashier_id">Cajero (vendedor)</label>
+            <x-field label="Fondo inicial en efectivo" for="opening_amount" required>
+                <input id="opening_amount" class="pos-received" type="number" step="0.01" min="0" name="opening_amount" value="{{ old('opening_amount', '0.00') }}" required autofocus>
+            </x-field>
+            <x-field label="Cajero (vendedor)" for="cashier_id" hint="Las ventas de esta caja saldrán a nombre del cajero por defecto.">
                 <select id="cashier_id" name="cashier_id">
                     <option value="">— Sin cajero —</option>
                     @foreach ($sellers as $seller)
                         <option value="{{ $seller->id }}" @selected((string) old('cashier_id', auth()->user()->seller_id) === (string) $seller->id)>{{ $seller->name }}</option>
                     @endforeach
                 </select>
-                <small class="muted">Las ventas de esta caja saldrán a nombre del cajero por defecto.</small>
-            </div>
-            <button class="btn" type="submit">Abrir caja</button>
+            </x-field>
+            <button class="btn pos-checkout" type="submit">Abrir caja</button>
         </form>
-    </div>
+    </section>
 @else
     <form method="POST" action="{{ route('store.pos.checkout') }}" id="pos-form">
         @csrf
         <div class="pos">
-            <div class="card">
+            <section class="card" aria-label="Catálogo">
                 <div class="pos-search">
+                    <label for="pos-search" class="sr-only">Buscar producto o escanear código</label>
                     <input type="search" id="pos-search" placeholder="Escanea o escribe código / nombre y presiona Enter" autocomplete="off" autofocus>
-                    <div id="pos-scan-status" role="alert" hidden style="margin-top:.4rem;padding:.4rem .6rem;border-radius:8px;background:#fee2e2;color:#991b1b;font-weight:600;font-size:.9rem"></div>
+                    <div id="pos-scan-status" class="pos-scan-status" role="alert" hidden></div>
                 </div>
-                <div class="pos-kind">
+                <div class="pos-kind" role="group" aria-label="Tipo de artículo">
                     <button type="button" class="btn" data-kind="products">Productos</button>
                     <button type="button" class="btn btn-secondary" data-kind="combos">Combos</button>
                 </div>
                 <div class="pos-grid" id="pos-grid"></div>
-            </div>
+            </section>
 
-            <div class="card pos-cart">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
-                    <strong>Carrito</strong>
-                    <button type="button" class="btn-link" id="pos-clear">Vaciar</button>
+            <section class="card pos-cart" aria-labelledby="pos-cart-title">
+                <div class="card-header">
+                    <h2 id="pos-cart-title">Carrito</h2>
+                    <button type="button" class="btn btn-sm btn-ghost" id="pos-clear">Vaciar</button>
                 </div>
-                <div class="pos-lines" id="pos-lines"></div>
+                <div class="pos-lines" id="pos-lines" aria-live="polite"></div>
 
-                <div class="grid-2" style="gap:.6rem">
-                    <div class="field" style="margin:0">
-                        <label for="discount_amount">Descuento (USD)</label>
+                <div class="grid-2">
+                    <x-field label="Descuento extra" for="discount_amount" class="mb-0">
                         <input id="discount_amount" type="number" step="0.01" min="0" name="discount_amount" value="{{ old('discount_amount', '0') }}" @unless ($canDiscount) readonly title="Sin permiso para descuentos" @endunless>
-                    </div>
-                    <div class="field" style="margin:0">
-                        <label for="seller_id">Vendedor</label>
+                    </x-field>
+                    <x-field label="Vendedor" for="seller_id" class="mb-0">
                         <select id="seller_id" name="seller_id" data-no-search>
                             @foreach ($sellers as $seller)
                                 <option value="{{ $seller->id }}" @selected((int) old('seller_id', $defaultSellerId) === (int) $seller->id)>{{ $seller->name }}</option>
                             @endforeach
                         </select>
-                    </div>
+                    </x-field>
                 </div>
 
-                <div class="field" style="margin:.6rem 0 0">
-                    <label for="customer_id">Cliente (opcional)</label>
+                <x-field label="Cliente (opcional)" for="customer_id" class="mt-3 mb-0">
                     <select id="customer_id" name="customer_id" data-placeholder="Consumidor final">
                         <option value="">Consumidor final</option>
                         @foreach ($customers as $customer)
@@ -184,40 +194,38 @@
                             </option>
                         @endforeach
                     </select>
-                </div>
+                </x-field>
 
                 <div class="pos-totals">
                     <div id="pos-list-row" hidden><span class="muted">Precio de lista</span><span id="pos-list">$0.00</span></div>
                     <div id="pos-promo-row" class="pos-promo-row" hidden><span id="pos-promo-label">Promo HUB</span><span id="pos-promo-save">−$0.00</span></div>
                     <div><span class="muted">Subtotal</span><span id="pos-subtotal">$0.00</span></div>
                     <div><span class="muted">Descuento extra</span><span id="pos-discount">−$0.00</span></div>
-                    <div><span>Total (IVA incluido)</span><span class="pos-total" id="pos-total">$0.00</span></div>
+                    <div class="pos-grand"><span title="Productos con IVA menos promo y descuento">Total cobrado (IVA incluido)</span><span class="pos-total" id="pos-total">$0.00</span></div>
                 </div>
 
                 <input type="hidden" name="payment_method" id="payment_method" value="{{ old('payment_method', 'cash') }}">
-                <div class="pos-methods">
+                <div class="pos-methods" role="group" aria-label="Forma de pago">
                     @foreach ($paymentMethods as $key => $label)
                         <button type="button" data-method="{{ $key }}">{{ $label }}</button>
                     @endforeach
                 </div>
 
                 <div id="cash-box">
-                    <div class="field" style="margin:0">
-                        <label for="amount_received">Efectivo recibido</label>
-                        <input id="amount_received" type="number" step="0.01" min="0" name="amount_received" value="{{ old('amount_received') }}" style="font-size:1.15rem">
-                    </div>
+                    <x-field label="Efectivo recibido" for="amount_received" class="mb-0">
+                        <input id="amount_received" class="pos-received" type="number" step="0.01" min="0" name="amount_received" value="{{ old('amount_received') }}">
+                    </x-field>
                     <div class="pos-quick" id="pos-quick"></div>
-                    <p style="margin:0 0 .75rem">Cambio: <span class="pos-change" id="pos-change">$0.00</span></p>
+                    <p class="pos-change-row"><span>Cambio</span><span class="pos-change" id="pos-change">$0.00</span></p>
                 </div>
 
-                <div class="field">
-                    <label for="notes">Nota</label>
+                <x-field label="Nota" for="notes">
                     <input id="notes" type="text" name="notes" value="{{ old('notes') }}" maxlength="1000" autocomplete="off">
-                </div>
+                </x-field>
 
                 <div id="pos-hidden"></div>
                 <button class="btn pos-checkout" type="submit" id="pos-submit" disabled>Cobrar (F4)</button>
-            </div>
+            </section>
         </div>
     </form>
 
@@ -229,7 +237,7 @@
         const combos = JSON.parse(document.getElementById('pos-combos').textContent || '[]');
         const storageKey = 'rolo-pos-cart-{{ $currentStore->id }}';
         const canOverridePrice = @json($canOverridePrice);
-        const fmt = (n) => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+        const fmt = (n) => window.crmMoney(Math.round((Number(n) || 0) * 100) / 100);
         const fmtPct = (n) => {
             const value = Math.round((Number(n) || 0) * 10) / 10;
             return (Number.isInteger(value) ? String(value) : value.toFixed(1)) + '%';
@@ -309,7 +317,7 @@
                         ${promo ? `<span class="pos-price-old">${fmt(item.regular_price)}</span>` : ''}
                         <span class="${promo ? 'pos-price-now' : ''}">${fmt(item.price)}</span>
                     </span>
-                    ${promo ? `<span class="badge badge-warn pos-tile-promo">${promoBadgeText(item)}</span>` : ''}`;
+                    ${promo ? `<span class="badge badge-accent pos-tile-promo">${promoBadgeText(item)}</span>` : ''}`;
                 btn.querySelector('.pos-tile-name').textContent = (item.favorite ? '★ ' : '') + item.name;
                 btn.querySelector('.code').textContent = item.code;
                 btn.querySelector('.stock').textContent = item.on_demand ? 'On demand' : `Stock ${item.stock}`;
@@ -362,16 +370,16 @@
                 row.innerHTML = `
                     <div>
                         <div class="pos-line-name"></div>
-                        <div class="muted" style="font-size:.78rem"></div>
+                        <div class="muted text-xs"></div>
                     </div>
                     <div class="pos-line-total"></div>
                     <div class="pos-line-controls">
-                        <button type="button" data-act="dec">−</button>
-                        <input type="number" min="1" data-act="qty">
-                        <button type="button" data-act="inc">+</button>
-                        ${line.type === 'products' && canOverridePrice ? '<input type="number" step="0.01" min="0" class="pos-line-price" data-act="price" title="Precio c/IVA">' : ''}
+                        <button type="button" data-act="dec" aria-label="Quitar uno">−</button>
+                        <input type="number" min="1" data-act="qty" aria-label="Cantidad">
+                        <button type="button" data-act="inc" aria-label="Agregar uno">+</button>
+                        ${line.type === 'products' && canOverridePrice ? '<input type="number" step="0.01" min="0" class="pos-line-price" data-act="price" title="Precio c/IVA" aria-label="Precio c/IVA">' : ''}
                     </div>
-                    <div style="text-align:right"><button type="button" class="pos-remove" data-act="remove">Quitar</button></div>`;
+                    <div class="text-right"><button type="button" class="pos-remove" data-act="remove">Quitar</button></div>`;
                 row.querySelector('.pos-line-name').textContent = (line.type === 'combos' ? 'Combo · ' : '') + line.name;
                 row.querySelector('.muted').innerHTML = lineHasPromo(line)
                     ? `${line.code} · <span class="pos-price-old">${fmt(line.regular_price)}</span> <span class="pos-price-now">${fmt(line.price)}</span> c/u · ${promoBadgeText(line)}`

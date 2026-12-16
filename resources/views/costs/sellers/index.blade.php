@@ -3,152 +3,162 @@
 @section('title', 'Ventas por vendedor')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Contabilidad · Por vendedor</h1>
-        <p class="muted">Solo ventas confirmadas. Incluye productos, envío y margen real (courier + COD).</p>
-    </div>
-    <div class="actions">
+@php
+    $tipReal = 'Margen real = total cobrado (productos c/IVA + envío cobrado) − COGS − costo del courier y comisión COD.';
+    $tipBrutoCon = 'Margen bruto c/IVA = productos c/IVA − COGS. Solo producto, sin envío.';
+    $tipCogs = 'Costo de lo vendido (FIFO).';
+    $tipTotal = 'Total cobrado = productos c/IVA + envío cobrado.';
+@endphp
+<x-page-header title="Contabilidad · Por vendedor" subtitle="Solo ventas confirmadas. Incluye productos, envío y margen real (courier + COD).">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('accounting.dashboard') }}">Resumen</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard') }}">Resultado</a>
         <a class="btn btn-secondary" href="{{ route('costs.channels', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Por entrega</a>
         <a class="btn btn-secondary" href="{{ route('costs.margins') }}">Márgenes</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card" style="margin-bottom:1rem">
+<section class="card filter-card" aria-label="Período">
     @include('accounting._periods')
-    <form class="search" method="GET" action="{{ route('costs.sellers') }}" style="flex-wrap:wrap">
-        <label class="muted" for="from">Desde</label>
-        <input id="from" type="date" name="from" value="{{ $from->toDateString() }}">
-        <label class="muted" for="to">Hasta</label>
-        <input id="to" type="date" name="to" value="{{ $to->toDateString() }}">
-        <select name="seller_id">
-            <option value="">Todos los vendedores</option>
-            @foreach ($sellers as $seller)
-                <option value="{{ $seller->id }}" @selected((string) $sellerId === (string) $seller->id)>
-                    {{ $seller->code }} — {{ $seller->name }}
-                </option>
-            @endforeach
-        </select>
-        <button class="btn" type="submit">Filtrar</button>
+    <form method="GET" action="{{ route('costs.sellers') }}" role="search" aria-label="Filtrar ventas por vendedor">
+        <div class="filters">
+            <x-field label="Desde" for="from"><input id="from" type="date" name="from" value="{{ $from->toDateString() }}"></x-field>
+            <x-field label="Hasta" for="to"><input id="to" type="date" name="to" value="{{ $to->toDateString() }}"></x-field>
+            <x-field label="Vendedor" for="f-seller" class="filter-wide">
+                <select id="f-seller" name="seller_id">
+                    <option value="">Todos los vendedores</option>
+                    @foreach ($sellers as $seller)
+                        <option value="{{ $seller->id }}" @selected((string) $sellerId === (string) $seller->id)>
+                            {{ $seller->code }} — {{ $seller->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </x-field>
+            <div class="filters-actions"><button class="btn" type="submit">Filtrar</button></div>
+        </div>
     </form>
+</section>
+
+<div class="kpis">
+    <x-kpi label="# Ventas" :value="$totals->sales_count" />
+    <x-kpi label="Productos s/IVA" :value="money($totals->sales_total)" />
+    <x-kpi label="Productos c/IVA" :value="money($totals->sales_total_with_vat)" />
+    <x-kpi label="Envío cobrado" :value="money($totals->shipping_charged)" />
+    <x-kpi label="Costo courier + COD" :value="money($totals->carrier_cost_total)" />
+    <x-kpi label="Envío neto" :value="money($totals->shipping_net)" hint="cobrado − courier" />
+    <x-kpi label="COGS" :value="money($totals->cogs_total)" :title="$tipCogs" />
+    <x-kpi label="Margen bruto c/IVA" :value="money($totals->gross_margin_with_vat)" :title="$tipBrutoCon" />
+    <x-kpi label="Margen real" accent :value="money($totals->real_margin_with_vat)" :title="$tipReal" />
 </div>
 
-<div class="meta">
-    <div class="card"># Ventas<strong>{{ $totals->sales_count }}</strong></div>
-    <div class="card">Productos s/IVA<strong>{{ money($totals->sales_total) }}</strong></div>
-    <div class="card">Productos c/IVA<strong>{{ money($totals->sales_total_with_vat) }}</strong></div>
-    <div class="card">Envío cobrado<strong>{{ money($totals->shipping_charged) }}</strong></div>
-    <div class="card">Costo courier+COD<strong>{{ money($totals->carrier_cost_total) }}</strong></div>
-    <div class="card">Envío neto<strong>{{ money($totals->shipping_net) }}</strong></div>
-    <div class="card">COGS<strong>{{ money($totals->cogs_total) }}</strong></div>
-    <div class="card">Margen prod. c/IVA<strong>{{ money($totals->gross_margin_with_vat) }}</strong></div>
-    <div class="card">Margen real c/IVA<strong>{{ money($totals->real_margin_with_vat) }}</strong></div>
-</div>
-
-<div class="card" style="margin-bottom:1rem">
-    <h2 style="margin-top:0;font-size:1.1rem">Resumen por vendedor</h2>
-    <table>
+<section class="card card-flush mb-4">
+    <div class="card-header"><h2>Resumen por vendedor</h2></div>
+    <x-table class="table-compact">
         <thead>
             <tr>
-                <th>Vendedor</th>
-                <th style="text-align:right"># Ventas</th>
-                <th style="text-align:right">Productos s/IVA</th>
-                <th style="text-align:right">Productos c/IVA</th>
-                <th style="text-align:right">Envío cobrado</th>
-                <th style="text-align:right">Costo courier+COD</th>
-                <th style="text-align:right">Envío neto</th>
-                <th style="text-align:right">COGS</th>
-                <th style="text-align:right">Margen prod. c/IVA</th>
-                <th style="text-align:right">Margen real c/IVA</th>
-                <th style="text-align:right">% Real</th>
+                <th rowspan="2">Vendedor</th>
+                <th class="num" rowspan="2"># Ventas</th>
+                <th class="group" colspan="2">Productos</th>
+                <th class="group" colspan="3">Envío</th>
+                <th class="num" rowspan="2" title="{{ $tipCogs }}">COGS</th>
+                <th class="group" colspan="3">Margen</th>
+            </tr>
+            <tr>
+                <th class="num">s/IVA</th>
+                <th class="num">c/IVA</th>
+                <th class="num">Cobrado</th>
+                <th class="num">Courier + COD</th>
+                <th class="num" title="Envío cobrado − costo del courier y comisión COD.">Neto</th>
+                <th class="num" title="{{ $tipBrutoCon }}">Bruto c/IVA</th>
+                <th class="num" title="{{ $tipReal }}">Real</th>
+                <th class="num" title="Margen real ÷ total cobrado (productos c/IVA + envío cobrado).">% Real</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($bySeller as $row)
                 <tr>
                     <td>
-                        <a href="{{ route('costs.sellers', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'seller_id' => $row->seller_id]) }}">
-                            {{ $row->seller_code }} — {{ $row->seller_name }}
-                        </a>
+                        <a class="cell-title" href="{{ route('costs.sellers', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'seller_id' => $row->seller_id]) }}">{{ $row->seller_name }}</a>
+                        <span class="cell-sub">{{ $row->seller_code }}</span>
                     </td>
-                    <td style="text-align:right">{{ $row->sales_count }}</td>
-                    <td style="text-align:right">{{ money($row->sales_total) }}</td>
-                    <td style="text-align:right">{{ money($row->sales_total_with_vat) }}</td>
-                    <td style="text-align:right">{{ money($row->shipping_charged) }}</td>
-                    <td style="text-align:right">{{ money($row->carrier_cost_total) }}</td>
-                    <td style="text-align:right">{{ money($row->shipping_net) }}</td>
-                    <td style="text-align:right">{{ money($row->cogs_total) }}</td>
-                    <td style="text-align:right">{{ money($row->gross_margin_with_vat) }}</td>
-                    <td style="text-align:right"><strong>{{ money($row->real_margin_with_vat) }}</strong></td>
-                    <td style="text-align:right">{{ number_format($row->real_margin_percent_with_vat, 1) }}%</td>
+                    <td class="num">{{ $row->sales_count }}</td>
+                    <td class="num"><x-money :value="$row->sales_total" /></td>
+                    <td class="num"><x-money :value="$row->sales_total_with_vat" /></td>
+                    <td class="num"><x-money :value="$row->shipping_charged" /></td>
+                    <td class="num"><x-money :value="$row->carrier_cost_total" /></td>
+                    <td class="num"><x-money :value="$row->shipping_net" /></td>
+                    <td class="num"><x-money :value="$row->cogs_total" /></td>
+                    <td class="num"><x-money :value="$row->gross_margin_with_vat" /></td>
+                    <td class="num strong"><x-money :value="$row->real_margin_with_vat" /></td>
+                    <td class="num">{{ number_format($row->real_margin_percent_with_vat, 1) }}%</td>
                 </tr>
             @empty
-                <tr><td colspan="11" class="muted">Sin ventas confirmadas en el período.</td></tr>
+                <x-empty :colspan="11" title="Sin ventas">No hay ventas confirmadas en el período.</x-empty>
             @endforelse
         </tbody>
         @if ($bySeller->isNotEmpty())
             <tfoot>
                 <tr>
-                    <td><strong>Total</strong></td>
-                    <td style="text-align:right"><strong>{{ $totals->sales_count }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->sales_total) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->sales_total_with_vat) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->shipping_charged) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->carrier_cost_total) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->shipping_net) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->cogs_total) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->gross_margin_with_vat) }}</strong></td>
-                    <td style="text-align:right"><strong>{{ money($totals->real_margin_with_vat) }}</strong></td>
+                    <td>Total</td>
+                    <td class="num">{{ $totals->sales_count }}</td>
+                    <td class="num"><x-money :value="$totals->sales_total" /></td>
+                    <td class="num"><x-money :value="$totals->sales_total_with_vat" /></td>
+                    <td class="num"><x-money :value="$totals->shipping_charged" /></td>
+                    <td class="num"><x-money :value="$totals->carrier_cost_total" /></td>
+                    <td class="num"><x-money :value="$totals->shipping_net" /></td>
+                    <td class="num"><x-money :value="$totals->cogs_total" /></td>
+                    <td class="num"><x-money :value="$totals->gross_margin_with_vat" /></td>
+                    <td class="num"><x-money :value="$totals->real_margin_with_vat" /></td>
                     <td></td>
                 </tr>
             </tfoot>
         @endif
-    </table>
-</div>
+    </x-table>
+</section>
 
-<div class="card">
-    <h2 style="margin-top:0;font-size:1.1rem">
-        Detalle de ventas
-        @if ($sellerId)
-            @php $selected = $sellers->firstWhere('id', $sellerId); @endphp
-            @if ($selected)
-                · {{ $selected->code }} — {{ $selected->name }}
+<section class="card card-flush">
+    <div class="card-header">
+        <h2>
+            Detalle de ventas
+            @if ($sellerId)
+                @php $selected = $sellers->firstWhere('id', $sellerId); @endphp
+                @if ($selected)
+                    · {{ $selected->code }} — {{ $selected->name }}
+                @endif
             @endif
-        @endif
-    </h2>
-    <table>
+        </h2>
+    </div>
+    <x-table>
         <thead>
             <tr>
                 <th>Número</th>
                 <th>Fecha</th>
                 <th>Vendedor</th>
                 <th>Cliente</th>
-                <th style="text-align:right">Productos c/IVA</th>
-                <th style="text-align:right">Envío</th>
-                <th style="text-align:right">Total</th>
-                <th style="text-align:right">COGS</th>
-                <th style="text-align:right">Margen real c/IVA</th>
+                <th class="num">Productos c/IVA</th>
+                <th class="num">Envío cobrado</th>
+                <th class="num" title="{{ $tipTotal }}">Total cobrado</th>
+                <th class="num" title="{{ $tipCogs }}">COGS</th>
+                <th class="num" title="{{ $tipReal }}">Margen real</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($sales as $sale)
                 <tr>
-                    <td><a href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a></td>
-                    <td>{{ $sale->sold_at->format('d/m/Y H:i') }}</td>
-                    <td>{{ $sale->seller?->code }} — {{ $sale->seller?->name ?? '—' }}</td>
+                    <td><a class="strong nowrap" href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a></td>
+                    <td class="nowrap">{{ $sale->sold_at->format('d/m/Y') }}<span class="cell-sub">{{ $sale->sold_at->format('H:i') }}</span></td>
+                    <td>{{ $sale->seller?->name ?? '—' }}<span class="cell-sub">{{ $sale->seller?->code }}</span></td>
                     <td>{{ $sale->customer?->name }}</td>
-                    <td style="text-align:right">{{ money($sale->productsTotalWithVat()) }}</td>
-                    <td style="text-align:right">{{ money($sale->shipping_amount) }}</td>
-                    <td style="text-align:right"><strong>{{ money($sale->total) }}</strong></td>
-                    <td style="text-align:right">{{ money($sale->cogs_total) }}</td>
-                    <td style="text-align:right">{{ money($sale->realMarginWithVat()) }}</td>
+                    <td class="num"><x-money :value="$sale->productsTotalWithVat()" /></td>
+                    <td class="num"><x-money :value="$sale->shipping_amount" /></td>
+                    <td class="num strong"><x-money :value="$sale->total" /></td>
+                    <td class="num"><x-money :value="$sale->cogs_total" /></td>
+                    <td class="num"><x-money :value="$sale->realMarginWithVat()" /></td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="muted">Sin ventas en el período.</td></tr>
+                <x-empty :colspan="9" title="Sin ventas">No hay ventas en el período.</x-empty>
             @endforelse
         </tbody>
-    </table>
-</div>
+    </x-table>
+</section>
 @endsection

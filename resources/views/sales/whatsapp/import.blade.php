@@ -3,81 +3,82 @@
 @section('title', 'Pegar WhatsApp')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Pegar pedidos WhatsApp</h1>
-        <p class="muted">Mismo flujo que el CRM: FIFO, IVA, envío, duplicados y hold por devolución. No envía a Sistrack.</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('sales.sales.index') }}">Volver a ventas</a>
-</div>
+<x-page-header title="Pegar pedidos WhatsApp" subtitle="Mismo flujo que el CRM: FIFO, IVA, envío, duplicados y hold por devolución. No envía a Sistrack.">
+    <x-slot:actions>
+        <a class="btn btn-secondary" href="{{ route('sales.sales.index') }}">Volver a ventas</a>
+    </x-slot:actions>
+</x-page-header>
 
 @php $results = session('whatsapp_results', []); @endphp
 @if ($results)
-    <div class="card" style="margin-bottom:1rem">
-        <strong>Resultado</strong>
-        <div class="table-wrap" style="margin-top:.75rem">
-            <table>
-                <thead>
+    <section class="card card-flush mb-4" aria-labelledby="wa-results-title">
+        <div class="card-header"><h2 id="wa-results-title">Resultado</h2></div>
+        <x-table>
+            <thead>
+                <tr>
+                    <th>Estado</th>
+                    <th>Cliente</th>
+                    <th>Venta</th>
+                    <th class="num" title="Productos con IVA + envío cobrado">Total cobrado</th>
+                    <th>Notas</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($results as $row)
                     <tr>
-                        <th>Estado</th>
-                        <th>Cliente</th>
-                        <th>Venta</th>
-                        <th>Total</th>
-                        <th>Notas</th>
+                        <td>
+                            @if (($row['status'] ?? '') === 'created')
+                                <x-badge tone="ok">Subida</x-badge>
+                            @elseif (($row['status'] ?? '') === 'skipped')
+                                <x-badge tone="warn">Omitida</x-badge>
+                            @elseif (($row['status'] ?? '') === 'hold')
+                                <x-badge tone="danger">Devolución</x-badge>
+                            @else
+                                <x-badge tone="danger">Fallida</x-badge>
+                            @endif
+                        </td>
+                        <td>{{ $row['customer_name'] ?? '—' }}</td>
+                        <td>
+                            @if (! empty($row['sale']['url']))
+                                <a class="strong nowrap" href="{{ $row['sale']['url'] }}">{{ $row['sale']['number'] }}</a>
+                            @else
+                                <span class="muted">—</span>
+                            @endif
+                        </td>
+                        <td class="num">
+                            @if (isset($row['sale']['total']))
+                                <x-money :value="$row['sale']['total']" />
+                            @else
+                                <span class="muted">—</span>
+                            @endif
+                        </td>
+                        <td>
+                            <div>{{ $row['message'] ?? '' }}</div>
+                            @foreach ($row['mappings'] ?? [] as $map)
+                                <span class="cell-sub">{{ $map }}</span>
+                            @endforeach
+                            @foreach ($row['warnings'] ?? [] as $warning)
+                                <span class="cell-sub">{{ $warning }}</span>
+                            @endforeach
+                            @foreach ($row['returned_sales'] ?? [] as $ret)
+                                <span class="cell-sub">Devolución {{ $ret['number'] ?? '' }} · <a href="{{ $ret['url'] ?? '#' }}">ver</a></span>
+                            @endforeach
+                            @foreach ($row['duplicate_sales'] ?? [] as $dup)
+                                <span class="cell-sub">Ya existía {{ $dup['number'] ?? '' }} · <a href="{{ $dup['url'] ?? '#' }}">ver</a></span>
+                            @endforeach
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    @foreach ($results as $row)
-                        <tr>
-                            <td>
-                                @if (($row['status'] ?? '') === 'created')
-                                    <span class="badge badge-ok">Subida</span>
-                                @elseif (($row['status'] ?? '') === 'skipped')
-                                    <span class="badge badge-warn">Omitida</span>
-                                @elseif (($row['status'] ?? '') === 'hold')
-                                    <span class="badge badge-off">Devolución</span>
-                                @else
-                                    <span class="badge badge-off">Fallida</span>
-                                @endif
-                            </td>
-                            <td>{{ $row['customer_name'] ?? '—' }}</td>
-                            <td>
-                                @if (! empty($row['sale']['url']))
-                                    <a href="{{ $row['sale']['url'] }}">{{ $row['sale']['number'] }}</a>
-                                @else
-                                    —
-                                @endif
-                            </td>
-                            <td>{{ isset($row['sale']['total']) ? money($row['sale']['total']) : '—' }}</td>
-                            <td>
-                                <div>{{ $row['message'] ?? '' }}</div>
-                                @foreach ($row['mappings'] ?? [] as $map)
-                                    <div class="muted">{{ $map }}</div>
-                                @endforeach
-                                @foreach ($row['warnings'] ?? [] as $warning)
-                                    <div class="muted">{{ $warning }}</div>
-                                @endforeach
-                                @foreach ($row['returned_sales'] ?? [] as $ret)
-                                    <div class="muted">Devolución {{ $ret['number'] ?? '' }} · <a href="{{ $ret['url'] ?? '#' }}">ver</a></div>
-                                @endforeach
-                                @foreach ($row['duplicate_sales'] ?? [] as $dup)
-                                    <div class="muted">Ya existía {{ $dup['number'] ?? '' }} · <a href="{{ $dup['url'] ?? '#' }}">ver</a></div>
-                                @endforeach
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    </div>
+                @endforeach
+            </tbody>
+        </x-table>
+    </section>
 @endif
 
-<div class="card">
+<section class="card" aria-label="Pegar pedido">
     <form method="POST" action="{{ route('sales.whatsapp.preview') }}">
         @csrf
         <div class="grid-2">
-            <div class="field">
-                <label for="seller">Vendedor *</label>
+            <x-field label="Vendedor" for="seller" required>
                 <select id="seller" name="seller" required>
                     <option value="">— Selecciona —</option>
                     @foreach ($sellers as $seller)
@@ -86,16 +87,14 @@
                         </option>
                     @endforeach
                 </select>
-            </div>
+            </x-field>
         </div>
-        <div class="field">
-            <label for="text">Pedido pegado *</label>
+        <x-field label="Pedido pegado" for="text" required hint="Puedes pegar un pedido o varios separados por línea en blanco (si cada uno trae teléfono).">
             <textarea id="text" name="text" rows="16" placeholder="Nombre&#10;La Libertad&#10;San Juan Opico&#10;dirección&#10;+503 6996 8523&#10;kit protaper negro" required>{{ old('text') }}</textarea>
-            <p class="muted">Puedes pegar un pedido o varios separados por línea en blanco (si cada uno trae teléfono).</p>
-        </div>
-        <div class="actions">
+        </x-field>
+        <div class="form-actions">
             <button class="btn" type="submit">Revisar pedido</button>
         </div>
     </form>
-</div>
+</section>
 @endsection

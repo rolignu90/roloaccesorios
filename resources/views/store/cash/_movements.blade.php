@@ -1,18 +1,23 @@
-<table>
+<x-table class="table-compact">
     <thead>
-        <tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th>Usuario</th><th style="text-align:right">Monto</th></tr>
+        <tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th>Usuario</th><th class="num">Monto</th></tr>
     </thead>
     <tbody>
         @forelse ($movements as $movement)
             <tr>
-                <td>{{ $movement->occurred_at?->format('d/m H:i') }}</td>
-                <td><span class="badge {{ $movement->type === 'in' ? 'badge-ok' : 'badge-warn' }}">{{ $movement->typeLabel() }}</span></td>
+                <td class="nowrap">
+                    {{ $movement->occurred_at?->format('d/m/Y') }}
+                    <span class="cell-sub">{{ $movement->occurred_at?->format('H:i') }}</span>
+                </td>
+                <td><x-badge :tone="$movement->type === 'in' ? 'ok' : 'warn'">{{ $movement->typeLabel() }}</x-badge></td>
                 <td>{{ $movement->reason }}</td>
                 <td>{{ $movement->user?->name ?? '—' }}</td>
-                <td style="text-align:right">{{ $movement->type === 'in' ? '+' : '−' }}{{ money($movement->amount) }}</td>
+                <td class="num">
+                    <span @class(['money', 'text-ok' => $movement->type === 'in', 'text-warn' => $movement->type !== 'in'])>{{ $movement->type === 'in' ? '+' : '−' }}{{ money($movement->amount) }}</span>
+                </td>
             </tr>
         @empty
-            <tr><td colspan="5" class="muted">Sin movimientos.</td></tr>
+            <x-empty :colspan="5" title="Sin movimientos" />
         @endforelse
     </tbody>
-</table>
+</x-table>

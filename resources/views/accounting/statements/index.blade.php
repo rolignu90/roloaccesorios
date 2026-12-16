@@ -3,58 +3,52 @@
 @section('title', 'Estados de cuenta')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Estados de cuenta</h1>
-        <p class="muted">Elige cliente o vendedor y el período. Se listan las ventas (sin anuladas) con saldo abierto vs entregado.</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Estados de cuenta" subtitle="Elige cliente o vendedor y el período. Se listan las ventas (sin anuladas) con saldo abierto vs entregado.">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('accounting.dashboard', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Resumen</a>
         <a class="btn btn-secondary" href="{{ route('costs.dashboard', ['from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Resultado</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card">
+<section class="card">
     @include('accounting._periods')
-    <form method="GET" action="{{ route('accounting.statements.redirect') }}" class="grid-2" style="gap:1rem;align-items:end">
-        <div class="field">
-            <label for="type">Tipo</label>
-            <select id="type" name="type" required>
-                <option value="customer">Cliente</option>
-                <option value="seller">Vendedor</option>
-            </select>
-        </div>
-        <div class="field" id="customer-field">
-            <label for="customer_id">Cliente</label>
-            <select id="customer_id" name="id" data-placeholder="Buscar cliente…">
-                <option value="">— Selecciona —</option>
-                @foreach ($customers as $customer)
-                    <option value="{{ $customer->id }}">{{ $customer->code }} — {{ $customer->name }}@if($customer->phone) · {{ $customer->phone }}@endif</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="field" id="seller-field" style="display:none">
-            <label for="seller_id">Vendedor</label>
-            <select id="seller_id" data-placeholder="Buscar vendedor…">
-                <option value="">— Selecciona —</option>
-                @foreach ($sellers as $seller)
-                    <option value="{{ $seller->id }}">{{ $seller->code }} — {{ $seller->name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="field">
-            <label for="from">Desde</label>
-            <input id="from" type="date" name="from" value="{{ $from->toDateString() }}">
-        </div>
-        <div class="field">
-            <label for="to">Hasta</label>
-            <input id="to" type="date" name="to" value="{{ $to->toDateString() }}">
-        </div>
-        <div class="field">
-            <button class="btn" type="submit">Ver estado de cuenta</button>
+    <form method="GET" action="{{ route('accounting.statements.redirect') }}" aria-label="Elegir estado de cuenta">
+        <div class="filters">
+            <x-field label="Tipo" for="type">
+                <select id="type" name="type" required data-no-search>
+                    <option value="customer">Cliente</option>
+                    <option value="seller">Vendedor</option>
+                </select>
+            </x-field>
+            <x-field label="Cliente" for="customer_id" id="customer-field" class="filter-wide">
+                <select id="customer_id" name="id" data-placeholder="Buscar cliente…">
+                    <option value="">— Selecciona —</option>
+                    @foreach ($customers as $customer)
+                        <option value="{{ $customer->id }}">{{ $customer->code }} — {{ $customer->name }}@if($customer->phone) · {{ $customer->phone }}@endif</option>
+                    @endforeach
+                </select>
+            </x-field>
+            {{-- display is toggled from JS via style.display --}}
+            <x-field label="Vendedor" for="seller_id" id="seller-field" class="filter-wide" style="display:none">
+                <select id="seller_id" data-placeholder="Buscar vendedor…">
+                    <option value="">— Selecciona —</option>
+                    @foreach ($sellers as $seller)
+                        <option value="{{ $seller->id }}">{{ $seller->code }} — {{ $seller->name }}</option>
+                    @endforeach
+                </select>
+            </x-field>
+            <x-field label="Desde" for="from">
+                <input id="from" type="date" name="from" value="{{ $from->toDateString() }}">
+            </x-field>
+            <x-field label="Hasta" for="to">
+                <input id="to" type="date" name="to" value="{{ $to->toDateString() }}">
+            </x-field>
+            <div class="filters-actions">
+                <button class="btn" type="submit">Ver estado de cuenta</button>
+            </div>
         </div>
     </form>
-</div>
+</section>
 
 <script>
 (() => {

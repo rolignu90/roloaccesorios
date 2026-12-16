@@ -26,13 +26,15 @@
         .item-name { font-weight: 700; }
         .sub { padding-left: 3mm; font-size: 11px; }
         .total { font-size: 16px; font-weight: 700; }
+        .voided { margin-top: 2mm; }
         .toolbar { width: 72mm; margin: 0 auto 1rem; display: flex; gap: .5rem; font-family: system-ui, sans-serif; }
         .toolbar a, .toolbar button { flex: 1; text-align: center; padding: .7rem; border-radius: .4rem; border: 1px solid #111; background: #111; color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
         .toolbar .secondary { background: #fff; color: #111; }
+        .status { width: 72mm; margin: 0 auto; font-family: system-ui, sans-serif; font-size: 13px; color: #444; }
         @media print {
             body { background: #fff; }
             .ticket { margin: 0; width: 72mm; }
-            .toolbar { display: none; }
+            .toolbar, .status { display: none; }
         }
     </style>
 </head>
@@ -53,7 +55,7 @@
         <div class="row"><span>Cliente</span><span>{{ $sale->customer->name }}</span></div>
     @endif
     @if ($sale->status === \App\Models\Sale::STATUS_VOIDED)
-        <div class="center total" style="margin-top:2mm">*** ANULADA ***</div>
+        <div class="center total voided">*** ANULADA ***</div>
     @endif
 
     <div class="sep"></div>
@@ -94,7 +96,7 @@
     <button type="button" class="secondary" id="ticket-reprint">Reimprimir</button>
     <a class="secondary" href="{{ route('sales.sales.show', $sale) }}">Ver venta</a>
 </div>
-<p id="ticket-status" style="width:72mm;margin:0 auto;font-family:system-ui,sans-serif;font-size:13px;color:#444" hidden></p>
+<p id="ticket-status" class="status" hidden></p>
 
 <script>
     try { sessionStorage.removeItem(@json('rolo-pos-cart-'.($sale->store_id ?? ''))); } catch (e) {}

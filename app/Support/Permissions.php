@@ -50,6 +50,9 @@ class Permissions
                 'accounting.view' => 'Resumen, estados de cuenta y reportes',
                 'expenses.manage' => 'Gastos',
             ],
+            'Asistente IA' => [
+                'assistant.use' => 'Usar el asistente IA (solo hace lo que sus otros permisos dejan, y pide confirmar antes de guardar)',
+            ],
             'Configuración' => [
                 'settings.stores' => 'Tiendas',
                 'settings.carriers' => 'Empresas de envío',

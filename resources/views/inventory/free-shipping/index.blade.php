@@ -3,67 +3,97 @@
 @section('title', 'Envío gratis')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Envío gratis</h1>
-        <p class="muted">Marca qué productos se envían sin costo de envío</p>
-    </div>
-</div>
+<x-page-header title="Envío gratis" subtitle="Marca qué productos se envían sin costo de envío. Precios mostrados c/IVA con la promo vigente." />
 
 <div class="grid-2">
-    <div class="card">
-        <div class="topbar" style="margin-bottom:1rem">
-            <strong>Con envío gratis ({{ $freeShippingProducts->count() }})</strong>
+    <section class="card card-flush" aria-labelledby="fs-current">
+        <div class="card-header">
+            <h2 id="fs-current">Con envío gratis ({{ $freeShippingProducts->count() }})</h2>
+        </div>
+        <x-table class="table-compact">
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th class="num" title="Precio de venta vigente, con IVA">Precio c/IVA</th>
+                    <th><span class="sr-only">Acciones</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($freeShippingProducts as $product)
+                    <tr>
+                        <td>
+                            <a class="cell-title" href="{{ route('inventory.products.show', $product) }}">{{ $product->name }}</a>
+                            <span class="cell-sub">{{ $product->code }}</span>
+                        </td>
+                        <td class="num"><x-money :value="$product->effectiveSalePriceWithVat()" /></td>
+                        <td class="actions-cell">
+                            <form method="POST" action="{{ route('inventory.free-shipping.destroy', $product) }}" onsubmit="return confirm('¿Quitar envío gratis a este producto?')">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-sm btn-ghost text-danger" type="submit">Quitar</button>
+                            </form>
+                        </td>
+                    </tr>
+                @empty
+                    <x-empty :colspan="3" title="Sin productos">Aún no hay productos con envío gratis.</x-empty>
+                @endforelse
+            </tbody>
+        </x-table>
+    </section>
+
+    <section class="card card-flush" aria-labelledby="fs-add">
+        <div class="card-header">
+            <h2 id="fs-add">Agregar productos</h2>
         </div>
 
-        @forelse ($freeShippingProducts as $product)
-            <div style="display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--line)">
-                <div>
-                    <div class="muted" style="font-size:.75rem;letter-spacing:.06em;text-transform:uppercase">{{ $product->code }}</div>
-                    <a href="{{ route('inventory.products.show', $product) }}"><strong>{{ $product->name }}</strong></a>
-                    <div class="muted">{{ money($product->effectiveSalePriceWithVat()) }} c/IVA</div>
+        <div class="card-body">
+            <form class="filters" method="GET" action="{{ route('inventory.free-shipping.index') }}" role="search" aria-label="Buscar producto activo">
+                <x-field label="Buscar producto activo" for="f-q" class="filter-wide">
+                    <input id="f-q" type="search" name="q" value="{{ request('q') }}" placeholder="Código o nombre">
+                </x-field>
+                <div class="filters-actions">
+                    <button class="btn btn-secondary" type="submit">Buscar</button>
+                    @if (request()->filled('q'))
+                        <a class="btn btn-ghost" href="{{ route('inventory.free-shipping.index') }}">Limpiar</a>
+                    @endif
                 </div>
-                <form method="POST" action="{{ route('inventory.free-shipping.destroy', $product) }}" onsubmit="return confirm('¿Quitar envío gratis a este producto?')">
-                    @csrf
-                    @method('DELETE')
-                    <button class="btn btn-secondary" type="submit">Quitar</button>
-                </form>
-            </div>
-        @empty
-            <p class="muted">Aún no hay productos con envío gratis.</p>
-        @endforelse
-    </div>
-
-    <div class="card">
-        <div class="topbar" style="margin-bottom:1rem">
-            <strong>Agregar productos</strong>
+            </form>
         </div>
-
-        <form class="search" method="GET" action="{{ route('inventory.free-shipping.index') }}" style="margin-bottom:1rem">
-            <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar producto activo…">
-            <button class="btn btn-secondary" type="submit">Buscar</button>
-        </form>
 
         <form method="POST" action="{{ route('inventory.free-shipping.store') }}">
             @csrf
             @if ($availableProducts->isEmpty())
-                <p class="muted">No hay productos activos disponibles para agregar.</p>
+                <x-empty title="Sin productos disponibles">No hay productos activos disponibles para agregar.</x-empty>
             @else
-                <div style="max-height:420px;overflow:auto;margin-bottom:1rem">
-                    @foreach ($availableProducts as $product)
-                        <label style="display:flex;gap:.65rem;align-items:flex-start;padding:.55rem 0;border-bottom:1px solid var(--line);cursor:pointer">
-                            <input type="checkbox" name="product_ids[]" value="{{ $product->id }}" style="margin-top:.25rem">
-                            <span>
-                                <span class="muted" style="display:block;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase">{{ $product->code }}</span>
-                                <strong>{{ $product->name }}</strong>
-                                <span class="muted" style="display:block">{{ money($product->effectiveSalePriceWithVat()) }} c/IVA</span>
-                            </span>
-                        </label>
-                    @endforeach
+                {{-- One-off: cap the pick list height so the submit button stays in view. --}}
+                <div style="max-height:420px;overflow:auto">
+                    <table class="table-compact">
+                        <thead>
+                            <tr>
+                                <th><span class="sr-only">Elegir</span></th>
+                                <th>Producto</th>
+                                <th class="num">Precio c/IVA</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($availableProducts as $product)
+                                <tr>
+                                    <td><input id="fs-pick-{{ $product->id }}" type="checkbox" name="product_ids[]" value="{{ $product->id }}"></td>
+                                    <td>
+                                        <label for="fs-pick-{{ $product->id }}" class="cell-title m-0">{{ $product->name }}</label>
+                                        <span class="cell-sub">{{ $product->code }}</span>
+                                    </td>
+                                    <td class="num"><x-money :value="$product->effectiveSalePriceWithVat()" /></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
                 </div>
-                <button class="btn" type="submit">Agregar a envío gratis</button>
+                <div class="card-body form-actions mt-0">
+                    <button class="btn" type="submit">Agregar a envío gratis</button>
+                </div>
             @endif
         </form>
-    </div>
+    </section>
 </div>
 @endsection

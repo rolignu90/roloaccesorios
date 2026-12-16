@@ -3,63 +3,75 @@
 @section('title', 'Cuentas por pagar')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Cuentas por pagar</h1>
-        <p class="muted">Compras (entradas de stock) vs pagos a proveedores</p>
-    </div>
-    <div class="actions">
-        <a class="btn" href="{{ route('inventory.payables.create') }}">Registrar pago</a>
+<x-page-header title="Cuentas por pagar" subtitle="Compras (entradas de stock) vs pagos a proveedores">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('inventory.stock.create') }}">Entrada de stock</a>
+        <a class="btn" href="{{ route('inventory.payables.create') }}">Registrar pago</a>
+    </x-slot:actions>
+</x-page-header>
+
+<div class="kpis">
+    <x-kpi label="Comprado" :value="money($totalPurchased)" hint="Costo de compra de los lotes recibidos" />
+    <x-kpi label="Pagado" :value="money($totalPaid)" hint="Pagos aplicados a esos lotes" tone="ok" />
+    <x-kpi label="Adeudado" :value="money($totalBalance)" hint="Comprado − pagado" :tone="$totalBalance > 0.009 ? 'warn' : null" accent />
+</div>
+
+<div class="card card-flush">
+    <div class="card-header">
+        <h2>Saldo por proveedor</h2>
+        <span class="muted">{{ $rows->count() }} proveedor(es)</span>
     </div>
-</div>
-
-<div class="meta" style="margin-bottom:1rem">
-    <div class="card">Comprado<strong>{{ money($totalPurchased) }}</strong></div>
-    <div class="card">Pagado<strong>{{ money($totalPaid) }}</strong></div>
-    <div class="card">Adeudado<strong>{{ money($totalBalance) }}</strong></div>
-</div>
-
-<div class="card">
-    <table>
+    <x-table>
         <thead>
             <tr>
                 <th>Proveedor</th>
-                <th>Comprado</th>
-                <th>Pagado</th>
-                <th>Saldo</th>
-                <th></th>
+                <th class="num" title="Costo de compra de los lotes recibidos del proveedor">Comprado</th>
+                <th class="num" title="Pagos aplicados a los lotes del proveedor">Pagado</th>
+                <th class="num" title="Comprado − pagado">Saldo pendiente</th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
                     <td>
-                        <a href="{{ route('inventory.payables.show', $row->supplier) }}">
-                            {{ $row->supplier->code }} — {{ $row->supplier->name }}
-                        </a>
+                        <a class="cell-title" href="{{ route('inventory.payables.show', $row->supplier) }}">{{ $row->supplier->name }}</a>
+                        <span class="cell-sub">{{ $row->supplier->code }}</span>
                     </td>
-                    <td>{{ money($row->purchased) }}</td>
-                    <td>{{ money($row->paid) }}</td>
-                    <td>
-                        <strong class="{{ $row->balance > 0.009 ? '' : 'muted' }}">{{ money($row->balance) }}</strong>
+                    <td class="num"><x-money :value="$row->purchased" /></td>
+                    <td class="num"><x-money :value="$row->paid" /></td>
+                    <td class="num strong">
+                        <x-money :value="$row->balance" :muted="$row->balance <= 0.009" />
                     </td>
-                    <td class="actions">
-                        @if ($row->balance > 0.009)
-                            <form method="POST" action="{{ route('inventory.payables.pay-full', $row->supplier) }}" style="display:inline"
-                                  onsubmit="return confirm('¿Pagar completo {{ money($row->balance) }} a {{ $row->supplier->name }}?')">
-                                @csrf
-                                <button class="btn" type="submit" style="padding:.25rem .6rem;font-size:.85rem">Pagar completo</button>
-                            </form>
-                            <a href="{{ route('inventory.payables.create', ['supplier_id' => $row->supplier->id]) }}">Pago parcial</a>
-                        @endif
-                        <a href="{{ route('inventory.payables.show', $row->supplier) }}">Ver</a>
+                    <td class="actions-cell">
+                        <div class="cluster">
+                            @if ($row->balance > 0.009)
+                                <form method="POST" action="{{ route('inventory.payables.pay-full', $row->supplier) }}"
+                                      onsubmit="return confirm('¿Pagar completo {{ money($row->balance) }} a {{ $row->supplier->name }}?')">
+                                    @csrf
+                                    <button class="btn btn-sm" type="submit">Pagar completo</button>
+                                </form>
+                                <a class="btn btn-sm btn-secondary" href="{{ route('inventory.payables.create', ['supplier_id' => $row->supplier->id]) }}">Pago parcial</a>
+                            @endif
+                            <a class="btn btn-sm btn-ghost" href="{{ route('inventory.payables.show', $row->supplier) }}">Ver</a>
+                        </div>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="muted">Sin compras registradas aún.</td></tr>
+                <x-empty :colspan="5" title="Sin compras registradas aún">Las entradas de stock con proveedor aparecen aquí.</x-empty>
             @endforelse
         </tbody>
-    </table>
+        @if ($rows->isNotEmpty())
+            <tfoot>
+                <tr>
+                    <td>Total</td>
+                    <td class="num"><x-money :value="$totalPurchased" /></td>
+                    <td class="num"><x-money :value="$totalPaid" /></td>
+                    <td class="num"><x-money :value="$totalBalance" /></td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        @endif
+    </x-table>
 </div>
 @endsection

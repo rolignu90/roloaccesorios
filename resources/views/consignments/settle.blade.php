@@ -3,34 +3,29 @@
 @section('title', 'Liquidar consignatario')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Liquidar consignatario</h1>
-        <p class="muted">Varias entregas en un solo pago (vendedor o cliente)</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Liquidar consignatario" subtitle="Varias entregas en un solo pago (vendedor o cliente). Montos con IVA.">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('consignments.dashboard') }}">Dashboard</a>
         <a class="btn btn-secondary" href="{{ route('consignments.index') }}">Listado</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($errors->has('settle') || $errors->has('allocations'))
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">
+    <x-alert tone="danger">
         {{ $errors->first('settle') ?: $errors->first('allocations') }}
-    </div>
+    </x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('consignments.settle') }}" id="party-picker" style="flex-wrap:wrap;align-items:end">
-        <div class="field" style="margin:0">
-            <label for="party_type">Tipo *</label>
-            <select id="party_type" name="party_type" required>
+<form class="card filter-card" method="GET" action="{{ route('consignments.settle') }}" id="party-picker" aria-label="Elegir consignatario">
+    <div class="filters">
+        <x-field label="Tipo" for="party_type" required>
+            <select id="party_type" name="party_type" required data-no-search>
                 <option value="">—</option>
                 <option value="seller" @selected($partyType === 'seller')>Vendedor</option>
                 <option value="customer" @selected($partyType === 'customer')>Cliente</option>
             </select>
-        </div>
-        <div class="field" style="margin:0;{{ $partyType === 'customer' ? 'display:none' : '' }}" id="seller-field">
+        </x-field>
+        <div class="field filter-wide" id="seller-field" @style(['display:none' => $partyType === 'customer'])>
             <label for="seller_id">Vendedor</label>
             <select id="seller_id" name="seller_id">
                 <option value="">—</option>
@@ -41,7 +36,7 @@
                 @endforeach
             </select>
         </div>
-        <div class="field" style="margin:0;{{ $partyType === 'seller' || ! $partyType ? 'display:none' : '' }}" id="customer-field">
+        <div class="field filter-wide" id="customer-field" @style(['display:none' => $partyType === 'seller' || ! $partyType])>
             <label for="customer_id">Cliente</label>
             <select id="customer_id" name="customer_id">
                 <option value="">—</option>
@@ -52,20 +47,22 @@
                 @endforeach
             </select>
         </div>
-        <button class="btn" type="submit">Ver entregas</button>
-    </form>
-</div>
+        <div class="filters-actions">
+            <button class="btn" type="submit">Ver entregas</button>
+        </div>
+    </div>
+</form>
 
 @if ($partyType && ($sellerId || $customerId))
-    <div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-        <div class="card">Consignatario<strong>{{ $partyName ?? '—' }}</strong></div>
-        <div class="card">Entregas con saldo<strong>{{ $openConsignments->count() }}</strong></div>
-        <div class="card">Saldo total<strong style="color:var(--danger)">{{ money($totalBalance) }}</strong></div>
+    <div class="kpis">
+        <x-kpi label="Consignatario" :value="$partyName ?? '—'" />
+        <x-kpi label="Entregas con saldo" :value="$openConsignments->count()" />
+        <x-kpi label="Saldo total" :value="money($totalBalance)" tone="danger" hint="Suma de saldos adeudados" accent />
     </div>
 
     @if ($openConsignments->isEmpty())
         <div class="card">
-            <p class="muted" style="margin:0">No hay entregas abiertas o parciales con saldo para este consignatario.</p>
+            <x-empty title="Sin saldo pendiente">No hay entregas abiertas o parciales con saldo para este consignatario.</x-empty>
         </div>
     @else
         <form method="POST" action="{{ route('consignments.settle.store') }}" id="settle-form">
@@ -77,38 +74,41 @@
                 <input type="hidden" name="customer_id" value="{{ $customerId }}">
             @endif
 
-            <div class="card" style="margin-bottom:1rem">
-                <div class="grid-2" style="align-items:end;margin-bottom:1rem">
-                    <div class="field" style="margin:0">
-                        <label for="apply_total">Monto total a aplicar (opcional)</label>
-                        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-                            <input id="apply_total" type="number" min="0.01" step="0.01" value="{{ number_format($totalBalance, 2, '.', '') }}" placeholder="Ej. {{ number_format($totalBalance, 2, '.', '') }}" style="flex:1;min-width:140px">
+            <div class="card mb-4">
+                <div class="grid-main-side">
+                    <x-field label="Monto total a aplicar (opcional)" for="apply_total" class="mb-0">
+                        <input id="apply_total" type="number" min="0.01" step="0.01" value="{{ number_format($totalBalance, 2, '.', '') }}" placeholder="Ej. {{ number_format($totalBalance, 2, '.', '') }}">
+                        <div class="cluster mt-2">
                             <button class="btn" type="button" id="btn-apply-fifo">Aplicar monto (auto)</button>
                             <button class="btn btn-secondary" type="button" id="btn-fill-balances">Llenar todos los saldos</button>
-                            <button class="btn btn-secondary" type="button" id="btn-clear">Limpiar</button>
+                            <button class="btn btn-ghost" type="button" id="btn-clear">Limpiar</button>
                         </div>
-                        <p class="muted" style="margin:.4rem 0 0;font-size:.85rem">
+                        <span class="field-hint">
                             Escribe el monto total y pulsa <strong>Aplicar monto (auto)</strong>: se reparte solo en las entregas más antiguas.
                             O usa <strong>Llenar todos los saldos</strong> para pagar todo.
-                        </p>
-                    </div>
-                    <div class="field" style="margin:0">
-                        <label>Total a liquidar</label>
-                        <strong id="settle-total-display" style="font-size:1.35rem">{{ money(0) }}</strong>
+                        </span>
+                    </x-field>
+                    <div class="kpi kpi-accent">
+                        <span class="kpi-label">Total a liquidar</span>
+                        <strong class="kpi-value" id="settle-total-display" aria-live="polite">{{ money(0) }}</strong>
+                        <span class="kpi-hint">Suma de los montos marcados, con IVA</span>
                     </div>
                 </div>
+            </div>
 
-                <table>
+            <div class="card card-flush mb-4">
+                <div class="card-header"><h2>Entregas con saldo</h2></div>
+                <x-table>
                     <thead>
                         <tr>
-                            <th style="width:2.5rem">
-                                <input type="checkbox" id="select-all" checked title="Seleccionar todas">
+                            <th>
+                                <input type="checkbox" id="select-all" checked title="Seleccionar todas" aria-label="Seleccionar todas">
                             </th>
                             <th>Número</th>
                             <th>Entrega</th>
                             <th>Estado</th>
-                            <th>Saldo</th>
-                            <th>Monto a pagar</th>
+                            <th class="num" title="Saldo adeudado de la entrega, con IVA">Saldo</th>
+                            <th class="num">Monto a pagar</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -126,59 +126,60 @@
                                         class="row-select"
                                         name="allocations[{{ $index }}][selected]"
                                         value="1"
+                                        aria-label="Incluir {{ $consignment->number }}"
                                         @checked($oldSelected)
                                     >
                                 </td>
                                 <td>
-                                    <a href="{{ route('consignments.show', $consignment) }}" target="_blank">{{ $consignment->number }}</a>
+                                    <a class="cell-title" href="{{ route('consignments.show', $consignment) }}" target="_blank">{{ $consignment->number }}</a>
                                 </td>
-                                <td>{{ $consignment->delivered_at?->format('d/m/Y') }}</td>
-                                <td>{{ $consignment->statusLabel() }}</td>
-                                <td>{{ money($balance) }}</td>
-                                <td>
+                                <td class="nowrap">{{ $consignment->delivered_at?->format('d/m/Y') }}</td>
+                                <td>@include('consignments._status')</td>
+                                <td class="num"><x-money :value="$balance" /></td>
+                                <td class="num">
                                     <input
                                         type="number"
-                                        class="row-amount"
+                                        class="row-amount w-auto"
                                         name="allocations[{{ $index }}][amount]"
                                         min="0"
                                         max="{{ number_format($balance, 2, '.', '') }}"
                                         step="0.01"
                                         value="{{ $oldAmount }}"
-                                        style="width:7.5rem"
+                                        aria-label="Monto a pagar {{ $consignment->number }}"
                                     >
                                 </td>
                             </tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
             </div>
 
             <div class="card">
+                <h2 class="form-section-title">Pago</h2>
                 <div class="grid-2">
-                    <div class="field">
-                        <label for="paid_at">Fecha del pago *</label>
+                    <x-field label="Fecha del pago" for="paid_at" required>
                         <input id="paid_at" type="datetime-local" name="paid_at" value="{{ old('paid_at', now()->format('Y-m-d\\TH:i')) }}" required>
-                    </div>
-                    <div class="field">
-                        <label for="method">Método *</label>
-                        <select id="method" name="method" required>
+                    </x-field>
+                    <x-field label="Método" for="method" required>
+                        <select id="method" name="method" required data-no-search>
                             @foreach ($paymentMethods as $key => $label)
                                 <option value="{{ $key }}" @selected(old('method', 'cash') === $key)>{{ $label }}</option>
                             @endforeach
                         </select>
-                    </div>
+                    </x-field>
                 </div>
-                <div class="field">
-                    <label for="notes">Notas</label>
+                <x-field label="Notas" for="notes" class="mb-0">
                     <input id="notes" type="text" name="notes" value="{{ old('notes', 'Liquidación múltiple') }}" maxlength="2000">
+                </x-field>
+                <div class="form-actions">
+                    <button class="btn" type="submit" id="settle-submit">Registrar liquidación</button>
                 </div>
-                <button class="btn" type="submit" id="settle-submit">Registrar liquidación</button>
             </div>
         </form>
     @endif
 @else
     <div class="card">
-        <p class="muted" style="margin:0">Elige vendedor o cliente y pulsa <strong>Ver entregas</strong>.</p>
+        <x-empty title="Elige un consignatario">Elige vendedor o cliente y pulsa «Ver entregas».</x-empty>
     </div>
 @endif
 
@@ -204,13 +205,7 @@
     if (!form) return;
 
     const rows = () => Array.from(form.querySelectorAll('tbody tr[data-balance]'));
-    const moneyFmt = (n) => {
-        try {
-            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
-        } catch (_) {
-            return '$' + n.toFixed(2);
-        }
-    };
+    const moneyFmt = (n) => window.crmMoney(n);
 
     function updateTotal() {
         let total = 0;

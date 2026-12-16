@@ -3,54 +3,52 @@
 @section('title', 'Precios masivos')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Edición masiva de precios</h1>
-        <p class="muted">Venta y mayoreo · montos c/IVA · IVA {{ number_format($vatRate * 100, 0) }}%. La promo de esta pantalla se replica en HUB, envíos y web; para un canal solo usa <a href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>.</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Edición masiva de precios" :back="route('inventory.products.index')" backLabel="Productos">
+    <p class="page-header-sub">Venta y mayoreo · montos c/IVA · IVA {{ number_format($vatRate * 100, 0) }}%. La promo de esta pantalla se replica en HUB, envíos y web; para un canal solo usa <a href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>.</p>
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-promos') }}">Promociones</a>
-        <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Volver a productos</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('inventory.products.bulk-prices') }}">
-        <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar por código o nombre">
-        <label style="display:flex;align-items:center;gap:.4rem;white-space:nowrap">
-            <input type="checkbox" name="show_inactive" value="1" @checked(request()->boolean('show_inactive'))>
-            Ver inactivos
-        </label>
+<form class="card filter-card filters" method="GET" action="{{ route('inventory.products.bulk-prices') }}" role="search" aria-label="Filtrar productos">
+    <x-field label="Buscar" for="f-q" class="filter-wide">
+        <input id="f-q" type="search" name="q" value="{{ request('q') }}" placeholder="Código o nombre">
+    </x-field>
+    <div class="filters-actions">
+        <label class="check"><input type="checkbox" name="show_inactive" value="1" @checked(request()->boolean('show_inactive'))> Ver inactivos</label>
         <button class="btn" type="submit">Filtrar</button>
-    </form>
-</div>
+        @if (request()->filled('q') || request()->boolean('show_inactive'))
+            <a class="btn btn-ghost" href="{{ route('inventory.products.bulk-prices') }}">Limpiar</a>
+        @endif
+    </div>
+</form>
 
 @if ($products->isEmpty())
-    <div class="card"><p class="muted" style="margin:0">No hay productos para mostrar.</p></div>
+    <div class="card"><x-empty title="Sin productos">No hay productos para mostrar.</x-empty></div>
 @else
     <form method="POST" action="{{ route('inventory.products.bulk-prices.update', array_filter(['q' => request('q'), 'show_inactive' => request('show_inactive') ?: null])) }}" id="bulk-prices-form">
         @csrf
         @method('PUT')
-        <div class="card">
-            <div class="topbar" style="margin-bottom:.75rem">
+        <div class="card card-flush">
+            <div class="card-header">
                 <div>
-                    <strong>{{ $products->count() }} producto{{ $products->count() === 1 ? '' : 's' }}</strong>
-                    <p class="muted" style="margin:.25rem 0 0">Edita las celdas y guarda todo de una vez. Para un precio distinto por canal, abre el producto. Solo se actualizan precios (no proveedores ni stock).</p>
+                    <h2>{{ $products->count() }} producto{{ $products->count() === 1 ? '' : 's' }}</h2>
+                    <span class="muted">Edita las celdas y guarda todo de una vez. Para un precio distinto por canal, abre el producto. Solo se actualizan precios (no proveedores ni stock).</span>
                 </div>
                 <div class="actions">
-                    <button class="btn" type="submit">Guardar precios</button>
+                    <button class="btn btn-sm" type="submit">Guardar precios</button>
                 </div>
             </div>
 
-            <table>
+            <x-table class="table-compact">
                 <thead>
                     <tr>
                         <th>Producto</th>
-                        <th>Venta c/IVA *</th>
-                        <th>Mayoreo c/IVA</th>
+                        <th class="num" style="min-width:7.5rem" title="Precio de venta al público, con IVA (USD)">Venta c/IVA *</th>
+                        <th class="num" style="min-width:7.5rem" title="Precio de reventa / consignación, con IVA (USD)">Mayoreo c/IVA</th>
                         <th>Promo</th>
-                        <th>Tipo</th>
-                        <th>Valor promo</th>
+                        <th style="min-width:8rem">Tipo</th>
+                        <th class="num" style="min-width:7.5rem" title="Precio promo c/IVA o % de descuento según el tipo">Valor promo</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -74,18 +72,16 @@
                         <tr data-bulk-row>
                             <td>
                                 <input type="hidden" name="products[{{ $index }}][id]" value="{{ $product->id }}">
-                                <strong>{{ $product->code }}</strong>
-                                <div>{{ $product->name }}</div>
+                                <span class="cell-title">{{ $product->code }}</span>
+                                <span class="cell-sub">{{ $product->name }}</span>
                                 @unless ($product->is_active)
-                                    <span class="badge badge-off">Inactivo</span>
+                                    <x-badge tone="neutral">Inactivo</x-badge>
                                 @endunless
                                 @if ($product->hasActivePromo())
-                                    <div class="muted" style="margin-top:.25rem;font-size:.8rem">
-                                        {{ $product->promoBadgeLabel() }}
-                                    </div>
+                                    <span class="cell-sub text-accent">{{ $product->promoBadgeLabel() }}</span>
                                 @endif
                             </td>
-                            <td style="min-width:7.5rem">
+                            <td class="num">
                                 <input
                                     type="number"
                                     min="0"
@@ -93,10 +89,9 @@
                                     name="products[{{ $index }}][sale_price_with_vat]"
                                     value="{{ $saleVat }}"
                                     required
-                                    style="margin:0"
                                 >
                             </td>
-                            <td style="min-width:7.5rem">
+                            <td class="num">
                                 <input
                                     type="number"
                                     min="0"
@@ -104,12 +99,11 @@
                                     name="products[{{ $index }}][wholesale_price_with_vat]"
                                     value="{{ $wholesaleVat }}"
                                     placeholder="—"
-                                    style="margin:0"
                                 >
                             </td>
                             <td>
                                 <input type="hidden" name="products[{{ $index }}][promo_active]" value="0">
-                                <label style="display:flex;align-items:center;gap:.35rem;margin:0;font-weight:500">
+                                <label class="check">
                                     <input
                                         type="checkbox"
                                         name="products[{{ $index }}][promo_active]"
@@ -120,13 +114,13 @@
                                     Activa
                                 </label>
                             </td>
-                            <td style="min-width:8rem">
-                                <select name="products[{{ $index }}][promo_type]" data-promo-type data-no-search style="margin:0" @disabled(! $promoActive)>
+                            <td>
+                                <select name="products[{{ $index }}][promo_type]" data-promo-type data-no-search @disabled(! $promoActive)>
                                     <option value="amount" @selected($promoType === 'amount')>Monto c/IVA</option>
                                     <option value="percent" @selected($promoType === 'percent')>% desc.</option>
                                 </select>
                             </td>
-                            <td style="min-width:7.5rem">
+                            <td class="num">
                                 <input
                                     type="number"
                                     min="0"
@@ -135,18 +129,17 @@
                                     value="{{ $promoValue }}"
                                     data-promo-value
                                     placeholder="—"
-                                    style="margin:0"
                                     @disabled(! $promoActive)
                                 >
                             </td>
                         </tr>
                     @endforeach
                 </tbody>
-            </table>
+            </x-table>
 
-            <div class="actions" style="margin-top:1rem">
+            <div class="card-body form-actions mt-0">
+                <a class="btn btn-ghost" href="{{ route('inventory.products.index') }}">Cancelar</a>
                 <button class="btn" type="submit">Guardar precios</button>
-                <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Cancelar</a>
             </div>
         </div>
     </form>

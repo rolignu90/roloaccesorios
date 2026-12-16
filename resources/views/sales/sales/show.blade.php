@@ -21,29 +21,27 @@
     $statusActions = $canEditPerm && ($sale->canMarkDelivered() || $sale->canMarkReturned());
     $voidAction = $canVoidPerm && ! $sale->isVoided()
         && ($sale->isConfirmed() || $sale->isInTransit() || $sale->isDelivered() || $sale->isReturned());
+    $productsTotal = (float) $sale->total - (float) $sale->shipping_amount;
+    $realMargin = $sale->realMarginWithVat();
 @endphp
 
-<div class="topbar">
-    <div>
-        <a class="muted" href="{{ route('sales.sales.index') }}" style="font-size:.88rem;text-decoration:none">← Ventas</a>
-        <h1>{{ $sale->number }}</h1>
-        <p class="muted">
-            {{ $sale->sold_at->format('d/m/Y H:i') }} ·
-            @if ($customer)
-                <a href="{{ route('sales.customers.show', $customer) }}">{{ $customer->name }}</a> ·
-            @endif
-            Vendedor: {{ $sale->seller?->name ?? '—' }} ·
-            {{ config('sales.payment_methods')[$sale->payment_method] ?? $sale->payment_method }} ·
-            {{ $sale->channelLabel() }}
-            @if ($sale->cashSession)
-                (<a href="{{ route('store.cash.show', $sale->cashSession) }}">{{ $sale->cashSession->number }}</a>)
-            @endif
-            @if ($sale->isPaidBeforeShipping())
-                · {{ $courierName }} cobrará {{ money($sale->sistrackCollectAmount()) }} (ya pagado)
-            @endif
-        </p>
-    </div>
-    <div class="actions">
+<x-page-header :title="$sale->number" :back="route('sales.sales.index')" back-label="Ventas">
+    <p class="page-header-sub">
+        {{ $sale->sold_at->format('d/m/Y H:i') }} ·
+        @if ($customer)
+            <a href="{{ route('sales.customers.show', $customer) }}">{{ $customer->name }}</a> ·
+        @endif
+        Vendedor: {{ $sale->seller?->name ?? '—' }} ·
+        {{ config('sales.payment_methods')[$sale->payment_method] ?? $sale->payment_method }} ·
+        {{ $sale->channelLabel() }}
+        @if ($sale->cashSession)
+            (<a href="{{ route('store.cash.show', $sale->cashSession) }}">{{ $sale->cashSession->number }}</a>)
+        @endif
+        @if ($sale->isPaidBeforeShipping())
+            · {{ $courierName }} cobrará {{ money($sale->sistrackCollectAmount()) }} (ya pagado)
+        @endif
+    </p>
+    <x-slot:actions>
         @if ($canEditPerm && $sale->canSendToSistrack())
             <form method="POST" action="{{ route('sales.sales.send-sistrack.one', $sale) }}" id="sistrack-one-form">
                 @csrf
@@ -120,15 +118,15 @@
                 </div>
             </details>
         @endif
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($canUpdateSistrack)
-    <label class="card" data-sistrack-toggle style="display:flex;gap:.6rem;align-items:flex-start;margin-bottom:1rem;cursor:pointer;border-color:#fcd9b6;background:#fff8f1">
-        <input type="checkbox" id="update-sistrack-toggle" style="width:auto;margin-top:.2rem">
+    <label class="alert alert-warn" data-sistrack-toggle>
+        <input type="checkbox" id="update-sistrack-toggle" class="mt-1">
         <span>
             <strong>Actualizar también en {{ $courierName }} al guardar cambios</strong>
-            <span class="muted" style="display:block;font-size:.88rem;margin-top:.2rem">
+            <span class="cell-sub">
                 Esta venta ya tiene guía en {{ $courierName }} ({{ $sale->customerTrackingCode() ?? 'ID '.$sale->sistrack_external_id }}). Si lo marcas, cada cambio que guardes abajo (cliente, envío, productos, descuentos) actualiza la misma orden allá: cliente, dirección, descripción y monto a cobrar.
                 Si no, solo cambia aquí. También puedes usar «Más acciones → Actualizar {{ $courierName }} ahora» al terminar.
             </span>
@@ -155,506 +153,539 @@
 @endif
 
 @if ($errors->has('sistrack') || $errors->has('status'))
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">
-        {{ $errors->first('sistrack') ?: $errors->first('status') }}
-    </div>
+    <x-alert tone="danger">{{ $errors->first('sistrack') ?: $errors->first('status') }}</x-alert>
 @endif
 
-<div class="meta">
-    <div class="card">
-        Estado
-        <strong>
-            <span class="badge {{ $sale->statusBadgeClass() }}">
-                {{ $sale->statusLabel() }}
-            </span>
+<div class="kpis">
+    <x-kpi label="Estado">
+        <span class="badge {{ $sale->statusBadgeClass() }}">{{ $sale->statusLabel() }}</span>
+        <x-slot:sub>
             @if ($sale->isStuckInTransit())
-                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500;color:#991b1b">En ruta ≥ 7 días</div>
+                <span class="text-danger">En ruta ≥ 7 días</span>
             @endif
             @if ($sale->sistrack_shipping_status)
-                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">{{ $courierName }}: {{ $sale->sistrack_shipping_status }}</div>
+                <span class="cell-sub">{{ $courierName }}: {{ $sale->sistrack_shipping_status }}</span>
             @endif
-        </strong>
-    </div>
-    <div class="card">
-        {{ $courierName }}
-        <strong>
-            @if ($sale->has_shipping)
-                <span class="badge {{ $sale->isSistrackSent() ? 'badge-ok' : ($sale->sistrack_status === 'failed' ? 'badge-off' : 'badge-warn') }}">
-                    {{ $sale->sistrackStatusLabel() }}
-                </span>
-                @if ($sale->customerTrackingCode())
-                    <div style="margin-top:.45rem;font-size:.85rem;font-weight:500">
-                        @include('partials.courier-tracking', [
-                            'code' => $sale->customerTrackingCode(),
-                            'url' => $sale->courier_provider === 'tnt' ? $sale->courier_tracking_url : null,
-                            'courier' => $sale->courier_provider === 'tnt' ? 'T&T' : 'Sistrack',
-                        ])
-                    </div>
-                @endif
-                @if ($sale->sistrack_last_error)
-                    <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500;color:#991b1b">{{ $sale->sistrack_last_error }}</div>
-                @endif
-                @if ($sale->sistrack_status_synced_at)
-                    <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Última sync {{ $sale->sistrack_status_synced_at->format('d/m/Y H:i') }}</div>
-                @elseif ($sale->sistrack_last_attempt_at)
-                    <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Último intento {{ $sale->sistrack_last_attempt_at->format('d/m/Y H:i') }}</div>
-                @endif
-            @else
-                —
-            @endif
-        </strong>
-    </div>
-    <div class="card">Productos<strong>{{ money((float) $sale->total - (float) $sale->shipping_amount) }}</strong>
-        <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Incluye IVA {{ money($sale->vat_amount) }}</div>
-    </div>
-    <div class="card">Envío al cliente
-        <strong>
-            @if (! $sale->has_shipping)
-                —
-                <span class="badge badge-off" style="margin-left:.35rem">Sin envío</span>
-            @elseif ((float) $sale->shipping_amount > 0)
-                {{ money($sale->shipping_amount) }}
-                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Lo que paga el cliente</div>
-            @else
-                {{ money(0) }}
-                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Gratis para el cliente</div>
-            @endif
-        </strong>
-    </div>
-    <div class="card">Total a cobrar<strong>{{ money($sale->total) }}</strong></div>
-    @if ($canSeeCosts)
-    <div class="card">Ganancia<strong @style(['color: var(--danger)' => $sale->realMarginWithVat() < 0])>{{ money($sale->realMarginWithVat()) }}</strong>
-        <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">
-            {{ money($sale->total) }} venta − {{ money($sale->cogs_total) }} costo{{ $sale->carrierCostTotal() > 0 ? ' − '.money($sale->carrierCostTotal()).' courier' : '' }}
-        </div>
-    </div>
-    @endif
-</div>
-
-<div class="card" style="margin-bottom:1rem">
-    <div class="topbar" style="margin-bottom:.75rem">
-        <div>
-            <h2 style="margin:0;font-size:1.1rem">Vendedor</h2>
-            <p class="muted" style="margin:.35rem 0 0">
-                Puedes reasignar el vendedor. El número de venta ({{ $sale->number }}) no cambia.
-            </p>
-        </div>
-    </div>
-
-    @if (! $sale->isVoided() && ($sellers ?? collect())->isNotEmpty())
-        <form method="POST" action="{{ route('sales.sales.seller.update', $sale) }}" style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
-            @csrf
-            @method('PATCH')
-            <div class="field" style="flex:1;min-width:220px;margin:0">
-                <label for="seller_id">Vendedor *</label>
-                <select id="seller_id" name="seller_id" required data-placeholder="Buscar vendedor…">
-                    @foreach ($sellers as $seller)
-                        <option value="{{ $seller->id }}" @selected((int) old('seller_id', $sale->seller_id) === (int) $seller->id)>
-                            {{ $seller->sale_prefix ?: 'V-' }} {{ $seller->code }} — {{ $seller->name }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-            <button class="btn" type="submit">Actualizar vendedor</button>
-        </form>
-    @else
-        <p style="margin:0"><strong>{{ $sale->seller?->name ?? '—' }}</strong>
-            @if ($sale->seller)
-                <span class="muted">· {{ $sale->seller->code }}</span>
-            @endif
-        </p>
-    @endif
-</div>
-
-<div class="card" style="margin-bottom:1rem">
-    <div class="topbar" style="margin-bottom:.75rem">
-        <div>
-            <h2 style="margin:0;font-size:1.1rem">Cliente / entrega</h2>
-            <p class="muted" style="margin:.35rem 0 0">
-                Contra entrega: puedes corregir nombre y dirección antes de despachar.
-                @if ($customer)
-                    · {{ $customer->code }}
-                @endif
-            </p>
-        </div>
-    </div>
-
-    @if ($canEdit && $customer)
-        <form method="POST" action="{{ route('sales.sales.customer.update', $sale) }}" data-sale-edit data-geo-root>
-            @csrf
-            @method('PATCH')
-            <div class="grid-2">
-                <div class="field">
-                    <label for="customer_name">Nombre *</label>
-                    <input id="customer_name" type="text" name="name" value="{{ old('name', $customer->name) }}" required autocomplete="off">
-                </div>
-                <div class="field">
-                    <label for="customer_phone">Teléfono *</label>
-                    <input id="customer_phone" type="text" name="phone" value="{{ old('phone', $customer->phone) }}" autocomplete="off" inputmode="tel" required>
-                </div>
-            </div>
-            <div class="grid-2">
-                <div class="field">
-                    <label for="customer_email">Email</label>
-                    <input id="customer_email" type="email" name="email" value="{{ old('email', $customer->email) }}" autocomplete="off">
-                </div>
-                <div class="field">
-                    <label for="customer_address">Dirección</label>
-                    <input id="customer_address" type="text" name="address" value="{{ old('address', $customer->address) }}" autocomplete="off">
-                </div>
-            </div>
-            <div class="grid-2">
-                <div class="field">
-                    <label for="customer_department">Departamento</label>
-                    <select id="customer_department" name="department" data-geo-department data-searchable>
-                        <option value="">— Selecciona —</option>
-                        @foreach ($departments as $department)
-                            <option value="{{ $department }}" @selected(old('department', $customer->department) === $department)>{{ $department }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="field">
-                    <label for="customer_municipality">Municipio</label>
-                    <select
-                        id="customer_municipality"
-                        name="municipality"
-                        data-geo-municipality
-                        data-searchable
-                        data-selected="{{ old('municipality', $customer->municipality) }}"
-                        @disabled(! filled(old('department', $customer->department)))
-                    >
-                        <option value="">— Selecciona —</option>
-                        @foreach ($municipalities as $municipality)
-                            <option value="{{ $municipality }}" @selected(old('municipality', $customer->municipality) === $municipality)>{{ $municipality }}</option>
-                        @endforeach
-                    </select>
-                </div>
-            </div>
-            <div class="grid-2">
-                <div class="field">
-                    <label for="customer_country">País</label>
-                    <input id="customer_country" type="text" name="country" value="{{ old('country', $customer->country ?: 'El Salvador') }}">
-                </div>
-                <div class="field">
-                    <label for="customer_postal_code">Código postal</label>
-                    <input id="customer_postal_code" type="text" name="postal_code" value="{{ old('postal_code', $customer->postal_code) }}" data-geo-postal>
-                </div>
-            </div>
-            <div class="actions">
-                <button class="btn" type="submit">Guardar datos de entrega</button>
-            </div>
-        </form>
-    @elseif ($customer)
-        <div class="grid-2">
-            <div><span class="muted">Nombre</span><div><strong>{{ $customer->name }}</strong></div></div>
-            <div><span class="muted">Teléfono</span><div>{{ $customer->phone ?: '—' }}</div></div>
-            <div><span class="muted">Dirección</span><div>{{ $customer->address ?: '—' }}</div></div>
-            <div><span class="muted">Departamento</span><div>{{ $customer->department ?: '—' }}</div></div>
-            <div><span class="muted">Municipio</span><div>{{ $customer->municipality ?: '—' }}</div></div>
-            <div><span class="muted">País / CP</span><div>{{ $customer->country ?: '—' }} · {{ $customer->postal_code ?: '—' }}</div></div>
-        </div>
-    @else
-        <p class="muted">Sin cliente asociado.</p>
-    @endif
-</div>
-
-@if ($sale->has_shipping || $canEdit)
-    <div class="card" style="margin-bottom:1rem">
-        <h2 style="margin-top:0;font-size:1.1rem">Envío: cliente vs empresa</h2>
-        <p class="muted" style="margin-top:0">El monto al cliente y el costo del courier son independientes; juntos dan el margen real.</p>
+        </x-slot:sub>
+    </x-kpi>
+    <x-kpi :label="$courierName">
         @if ($sale->has_shipping)
-            <div class="meta" style="margin:0 0 1rem">
-                <div class="card">Empresa<strong>{{ $sale->shippingCarrier?->name ?? '—' }}</strong></div>
-                <div class="card">Tipo T&amp;T<strong>{{ \App\Support\TntAgencies::TYPE_LABELS[$sale->tntDeliveryType()] ?? 'Puerta a puerta' }}</strong></div>
-                @if ($sale->isAgencyToAgency())
-                    <div class="card">Agencia destino<strong>{{ \App\Support\TntAgencies::name((int) $sale->tnt_destination_agency_id) ?? '—' }}</strong></div>
-                @endif
-                <div class="card">Cobrado al cliente<strong>{{ money($sale->shipping_amount) }}</strong></div>
-                @if ($canSeeCosts)
-                <div class="card">Costo envío (empresa)<strong>{{ money($sale->carrier_shipping_cost) }}</strong></div>
-                <div class="card">Comisión COD<strong>{{ money($sale->carrier_commission_amount) }}</strong></div>
-                <div class="card">Costo total empresa<strong>{{ money($sale->carrierCostTotal()) }}</strong></div>
-                <div class="card">Dif. envío (cliente − empresa)<strong>{{ money($sale->shippingSpread()) }}</strong></div>
-                @endif
-            </div>
+            <span class="badge {{ $sale->isSistrackSent() ? 'badge-ok' : ($sale->sistrack_status === 'failed' ? 'badge-off' : 'badge-warn') }}">{{ $sale->sistrackStatusLabel() }}</span>
+        @else
+            —
         @endif
+        <x-slot:sub>
+            @if ($sale->has_shipping)
+                @if ($sale->sistrack_status_synced_at)
+                    Última sync {{ $sale->sistrack_status_synced_at->format('d/m/Y H:i') }}
+                @elseif ($sale->sistrack_last_attempt_at)
+                    Último intento {{ $sale->sistrack_last_attempt_at->format('d/m/Y H:i') }}
+                @endif
+            @else
+                Sin envío
+            @endif
+        </x-slot:sub>
+    </x-kpi>
+    <x-kpi label="Total cobrado" :value="money($sale->total)" hint="Productos con IVA + envío cobrado" accent title="Productos con IVA + envío cobrado al cliente" />
+    @if ($canSeeCosts)
+        <x-kpi label="Margen real" :value="money($realMargin)" :tone="$realMargin < 0 ? 'danger' : 'ok'" title="Total cobrado − costo de productos (COGS) − costo del courier">
+            <x-slot:sub>
+                {{ money($sale->total) }} cobrado − {{ money($sale->cogs_total) }} costo{{ $sale->carrierCostTotal() > 0 ? ' − '.money($sale->carrierCostTotal()).' courier' : '' }}
+            </x-slot:sub>
+        </x-kpi>
+    @endif
+</div>
+
+<div class="grid-main-side">
+    {{-- ===== Main column: items, totals tool, FIFO ===== --}}
+    <div class="stack">
+        <section class="card card-flush" aria-labelledby="sale-items-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="sale-items-title">Ítems</h2>
+                    @if ($canEdit)
+                        <span class="muted">Puedes corregir cantidad, precio y descuentos de línea (todo con IVA incluido). El stock FIFO y la comisión COD se recalculan.</span>
+                    @endif
+                </div>
+            </div>
+
+            @if (! $canEdit && ((float) $sale->discount_percent > 0 || (float) $sale->discount_amount > 0))
+                <div class="card-body">
+                    <p class="muted m-0">
+                        Descuento global:
+                        @if ((float) $sale->discount_percent > 0) {{ number_format((float) $sale->discount_percent, 2) }}% @endif
+                        @if ((float) $sale->discount_amount > 0) {{ money($sale->discount_amount) }} @endif
+                    </p>
+                </div>
+            @endif
+
+            <x-table>
+                <thead>
+                    <tr>
+                        <th>Producto</th>
+                        <th class="num">Cant.</th>
+                        <th class="num" title="Precio unitario con IVA">Precio unit. c/IVA</th>
+                        <th class="num">Desc. % / $</th>
+                        <th class="num" title="Cantidad × precio con IVA − descuentos de línea">Total línea c/IVA</th>
+                        @if ($canSeeCosts)<th class="num" title="Costo de los productos vendidos (FIFO)">Costo (COGS)</th>@endif
+                        @if ($canEdit)
+                            <th><span class="sr-only">Acciones</span></th>
+                        @endif
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($sale->items as $item)
+                        @php
+                            $itemUnitWithVat = price_with_vat((float) $item->unit_price_without_vat);
+                        @endphp
+                        <tr>
+                            <td>
+                                <span class="cell-title">{{ $item->product?->code }} — {{ $item->product?->name }}</span>
+                                @if ($item->combo)
+                                    <span class="cell-sub">Combo {{ $item->combo->code }} — {{ $item->combo->name }}</span>
+                                @endif
+                            </td>
+                            @if ($canEdit)
+                                <td colspan="3">
+                                    <form method="POST" action="{{ route('sales.sales.items.update', [$sale, $item]) }}" data-sale-edit style="display:grid;grid-template-columns:4.5rem 5.5rem 4.25rem 4.25rem auto;gap:.35rem;align-items:center">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="number" min="0" step="1" name="quantity" value="{{ old('quantity', $item->quantity) }}" required title="Cantidad" aria-label="Cantidad">
+                                        <input type="number" min="0" step="0.01" name="unit_price_with_vat" value="{{ old('unit_price_with_vat', number_format($itemUnitWithVat, 2, '.', '')) }}" required title="Precio unitario c/IVA" aria-label="Precio unitario c/IVA">
+                                        <input type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', number_format((float) $item->discount_percent, 2, '.', '')) }}" title="Desc. %" aria-label="Descuento %">
+                                        <input type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $item->discount_amount, 2, '.', '')) }}" title="Desc. monto" aria-label="Descuento monto">
+                                        <button class="btn btn-sm btn-secondary" type="submit">OK</button>
+                                    </form>
+                                    <span class="cell-sub text-xs">cant · precio c/IVA · desc% · desc$</span>
+                                </td>
+                            @else
+                                <td class="num">{{ $item->quantity }}</td>
+                                <td class="num"><x-money :value="$itemUnitWithVat" /></td>
+                                <td class="num">
+                                    @if ($item->discount_percent > 0) {{ number_format($item->discount_percent, 2) }}% @endif
+                                    @if ($item->discount_amount > 0) {{ money($item->discount_amount) }} @endif
+                                    @if ($item->discount_percent == 0 && $item->discount_amount == 0) <span class="muted">—</span> @endif
+                                </td>
+                            @endif
+                            <td class="num strong"><x-money :value="$item->line_total" /></td>
+                            @if ($canSeeCosts)<td class="num"><x-money :value="$item->cogs_total" muted /></td>@endif
+                            @if ($canEdit)
+                                <td class="actions-cell">
+                                    <form method="POST" action="{{ route('sales.sales.items.destroy', [$sale, $item]) }}" data-sale-edit onsubmit="return confirm('¿Quitar este producto de la venta?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-sm btn-danger-outline" type="submit">Quitar</button>
+                                    </form>
+                                </td>
+                            @endif
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-table>
+
+            @if ($canEdit)
+                <div class="card-body">
+                    <h3 class="form-section-title">Agregar producto</h3>
+                    <form method="POST" action="{{ route('sales.sales.items.store', $sale) }}" data-sale-edit>
+                        @csrf
+                        <div class="grid-3">
+                            <x-field label="Producto" for="add_product_id" required>
+                                <select id="add_product_id" name="product_id" required data-searchable data-add-product>
+                                    <option value="">— Selecciona —</option>
+                                    @foreach ($products as $product)
+                                        <option
+                                            value="{{ $product->id }}"
+                                            data-price="{{ number_format((float) $product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_SHIPPING), 2, '.', '') }}"
+                                            @selected((string) old('product_id') === (string) $product->id)
+                                        >
+                                            {{ $product->code }} — {{ $product->name }}
+                                            · stock {{ (int) ($product->stock_on_hand ?? 0) }}
+                                            @if ($product->free_shipping) · envío gratis @endif
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </x-field>
+                            <x-field label="Cantidad" for="add_quantity" required>
+                                <input id="add_quantity" type="number" min="1" step="1" name="quantity" value="{{ old('quantity', 1) }}" required>
+                            </x-field>
+                            <x-field label="Precio unit. c/IVA" for="add_unit_price_with_vat" required>
+                                <input
+                                    id="add_unit_price_with_vat"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    name="unit_price_with_vat"
+                                    value="{{ old('unit_price_with_vat') }}"
+                                    required
+                                    data-add-price
+                                >
+                            </x-field>
+                        </div>
+                        <div class="grid-3">
+                            <x-field label="Desc. %" for="add_discount_percent">
+                                <input id="add_discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', 0) }}">
+                            </x-field>
+                            <x-field label="Desc. monto" for="add_discount_amount">
+                                <input id="add_discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', 0) }}">
+                            </x-field>
+                            <div class="field cluster mt-4">
+                                <button class="btn" type="submit">Agregar a la venta</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            @endif
+        </section>
 
         @if ($canEdit)
-            <form method="POST" action="{{ route('sales.sales.shipping.update', $sale) }}" data-sale-edit>
-                @csrf
-                @method('PATCH')
-                <div class="grid-2">
-                    <div class="field">
-                        <label for="shipping_amount">Envío cobrado al cliente (USD)</label>
-                        <input
-                            id="shipping_amount"
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            name="shipping_amount"
-                            value="{{ old('shipping_amount', number_format((float) $sale->shipping_amount, 2, '.', '')) }}"
-                            @disabled(! $sale->has_shipping)
-                        >
+            @php
+                // Item rows and "Agregar producto" also post discount_percent / discount_amount;
+                // only this form posts target_products_total_with_vat, so use it to attribute errors.
+                $discountsFormFailed = $errors->any() && array_key_exists('target_products_total_with_vat', session()->getOldInput());
+            @endphp
+            <details class="card disclosure" @if ($discountsFormFailed) open @endif>
+                <summary>
+                    <span>Rectificar total de productos <span class="muted">· descuento global</span></span>
+                </summary>
+                <div class="disclosure-body">
+                    <form method="POST" action="{{ route('sales.sales.discounts.update', $sale) }}" data-sale-edit>
+                        @csrf
+                        @method('PATCH')
+                        <p class="muted">
+                            Escribe el <strong>total de productos</strong> que quieres cobrar (sin envío). Se ajusta el descuento global automáticamente.
+                            Productos c/IVA actual: {{ money($productsTotal) }} · total cobrado con envío: {{ money($sale->total) }}
+                        </p>
+                        <div class="grid-3">
+                            <x-field label="Total productos deseado (c/IVA)" for="target_products_total_with_vat" class="mb-0">
+                                <input
+                                    id="target_products_total_with_vat"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    name="target_products_total_with_vat"
+                                    value="{{ old('target_products_total_with_vat') }}"
+                                    placeholder="{{ number_format($productsTotal, 2, '.', '') }}"
+                                >
+                            </x-field>
+                            <div class="field mb-0">
+                                <label for="discount_percent">Desc. global %</label>
+                                <input id="discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', number_format((float) $sale->discount_percent, 2, '.', '')) }}">
+                                @if ($discountsFormFailed && $errors->has('discount_percent'))
+                                    <span class="field-error">{{ $errors->first('discount_percent') }}</span>
+                                @endif
+                            </div>
+                            <div class="field mb-0">
+                                <label for="discount_amount">Desc. global monto</label>
+                                <input id="discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $sale->discount_amount, 2, '.', '')) }}">
+                                @if ($discountsFormFailed && $errors->has('discount_amount'))
+                                    <span class="field-error">{{ $errors->first('discount_amount') }}</span>
+                                @endif
+                            </div>
+                        </div>
+                        <p class="field-hint">
+                            Si llenas el total deseado, se ignora el % y se calcula el monto de descuento. Para subir el total por encima del bruto, edita el precio unitario de la línea.
+                        </p>
+                        <div class="form-actions">
+                            <button class="btn" type="submit">Aplicar total / descuentos</button>
+                        </div>
+                    </form>
+                </div>
+            </details>
+        @endif
+
+        @if ($canSeeCosts)
+            <section class="card card-flush" aria-labelledby="sale-fifo-title">
+                <div class="card-header">
+                    <h2 id="sale-fifo-title">Desglose FIFO / COGS</h2>
+                </div>
+                <x-table class="table-compact">
+                    <thead>
+                        <tr>
+                            <th>Producto</th>
+                            <th>Lote</th>
+                            <th class="num">Cant.</th>
+                            <th class="num" title="Precio de compra unitario del lote">P. compra</th>
+                            <th class="num" title="Costo de los productos vendidos">COGS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($sale->items as $item)
+                            @forelse ($item->lotAllocations as $allocation)
+                                <tr>
+                                    <td>{{ $item->product?->code }}</td>
+                                    <td>{{ $allocation->inventoryLot?->lot_number ?? 'On demand (sin lote)' }}</td>
+                                    <td class="num">{{ $allocation->quantity }}</td>
+                                    <td class="num"><x-money :value="$allocation->purchase_price" /></td>
+                                    <td class="num"><x-money :value="$allocation->cogs_amount" /></td>
+                                </tr>
+                            @empty
+                                <tr class="row-muted">
+                                    <td colspan="5">Sin asignaciones para {{ $item->product?->code }}</td>
+                                </tr>
+                            @endforelse
+                        @endforeach
+                    </tbody>
+                </x-table>
+            </section>
+        @endif
+    </div>
+
+    {{-- ===== Side column: summary, customer, shipping, seller ===== --}}
+    <aside class="stack">
+        <section class="card" aria-labelledby="sale-summary-title">
+            <div class="card-header"><h2 id="sale-summary-title">Resumen de cobro</h2></div>
+            <dl class="summary">
+                <div>
+                    <dt title="Productos con IVA, después de descuentos">Productos c/IVA</dt>
+                    <dd>{{ money($productsTotal) }}</dd>
+                </div>
+                <div>
+                    <dt class="small">IVA incluido</dt>
+                    <dd class="small muted">{{ money($sale->vat_amount) }}</dd>
+                </div>
+                <div>
+                    <dt>Envío cobrado</dt>
+                    <dd>
                         @if (! $sale->has_shipping)
-                            <p class="muted" style="margin:.35rem 0 0">Esta venta está marcada sin envío.</p>
+                            <x-badge tone="neutral">Sin envío</x-badge>
+                        @elseif ((float) $sale->shipping_amount > 0)
+                            {{ money($sale->shipping_amount) }}
+                            <span class="cell-sub">Lo que paga el cliente</span>
                         @else
-                            <p class="muted" style="margin:.35rem 0 0">Si hay producto con envío gratis, queda en $0 al recalcular.</p>
+                            {{ money(0) }}
+                            <span class="cell-sub">Gratis para el cliente</span>
                         @endif
+                    </dd>
+                </div>
+                <div class="summary-total">
+                    <dt title="Productos con IVA + envío cobrado">Total cobrado</dt>
+                    <dd>{{ money($sale->total) }}</dd>
+                </div>
+                @if ($canSeeCosts)
+                    <div>
+                        <dt>Costo productos (COGS)</dt>
+                        <dd>−{{ money($sale->cogs_total) }}</dd>
                     </div>
-                    <div class="field">
-                        <label for="tnt_delivery_type">Tipo de envío T&amp;T</label>
+                    @if ($sale->carrierCostTotal() > 0)
+                        <div>
+                            <dt>Costo courier</dt>
+                            <dd>−{{ money($sale->carrierCostTotal()) }}</dd>
+                        </div>
+                    @endif
+                    <div class="summary-total">
+                        <dt title="Total cobrado − COGS − costo del courier">Margen real</dt>
+                        <dd><x-money :value="$realMargin" /></dd>
+                    </div>
+                @endif
+            </dl>
+        </section>
+
+        <section class="card" aria-labelledby="sale-customer-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="sale-customer-title">Cliente / entrega</h2>
+                    <span class="muted">
+                        Contra entrega: puedes corregir nombre y dirección antes de despachar.
+                        @if ($customer)
+                            · {{ $customer->code }}
+                        @endif
+                    </span>
+                </div>
+            </div>
+
+            @if ($canEdit && $customer)
+                <form method="POST" action="{{ route('sales.sales.customer.update', $sale) }}" data-sale-edit data-geo-root>
+                    @csrf
+                    @method('PATCH')
+                    <x-field label="Nombre" for="customer_name" required :error="$errors->first('name')">
+                        <input id="customer_name" type="text" name="name" value="{{ old('name', $customer->name) }}" required autocomplete="off">
+                    </x-field>
+                    <x-field label="Teléfono" for="customer_phone" required :error="$errors->first('phone')">
+                        <input id="customer_phone" type="text" name="phone" value="{{ old('phone', $customer->phone) }}" autocomplete="off" inputmode="tel" required>
+                    </x-field>
+                    <x-field label="Email" for="customer_email" :error="$errors->first('email')">
+                        <input id="customer_email" type="email" name="email" value="{{ old('email', $customer->email) }}" autocomplete="off">
+                    </x-field>
+                    <x-field label="Dirección" for="customer_address" :error="$errors->first('address')">
+                        <input id="customer_address" type="text" name="address" value="{{ old('address', $customer->address) }}" autocomplete="off">
+                    </x-field>
+                    <x-field label="Departamento" for="customer_department">
+                        <select id="customer_department" name="department" data-geo-department data-searchable>
+                            <option value="">— Selecciona —</option>
+                            @foreach ($departments as $department)
+                                <option value="{{ $department }}" @selected(old('department', $customer->department) === $department)>{{ $department }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+                    <x-field label="Municipio" for="customer_municipality">
+                        <select
+                            id="customer_municipality"
+                            name="municipality"
+                            data-geo-municipality
+                            data-searchable
+                            data-selected="{{ old('municipality', $customer->municipality) }}"
+                            @disabled(! filled(old('department', $customer->department)))
+                        >
+                            <option value="">— Selecciona —</option>
+                            @foreach ($municipalities as $municipality)
+                                <option value="{{ $municipality }}" @selected(old('municipality', $customer->municipality) === $municipality)>{{ $municipality }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+                    <div class="grid-2">
+                        <x-field label="País" for="customer_country">
+                            <input id="customer_country" type="text" name="country" value="{{ old('country', $customer->country ?: 'El Salvador') }}">
+                        </x-field>
+                        <x-field label="Código postal" for="customer_postal_code">
+                            <input id="customer_postal_code" type="text" name="postal_code" value="{{ old('postal_code', $customer->postal_code) }}" data-geo-postal>
+                        </x-field>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn" type="submit">Guardar datos de entrega</button>
+                    </div>
+                </form>
+            @elseif ($customer)
+                <dl class="dl">
+                    <dt>Nombre</dt><dd><strong>{{ $customer->name }}</strong></dd>
+                    <dt>Teléfono</dt><dd class="tabular">{{ $customer->phone ?: '—' }}</dd>
+                    <dt>Dirección</dt><dd>{{ $customer->address ?: '—' }}</dd>
+                    <dt>Departamento</dt><dd>{{ $customer->department ?: '—' }}</dd>
+                    <dt>Municipio</dt><dd>{{ $customer->municipality ?: '—' }}</dd>
+                    <dt>País / CP</dt><dd>{{ $customer->country ?: '—' }} · {{ $customer->postal_code ?: '—' }}</dd>
+                </dl>
+            @else
+                <p class="muted m-0">Sin cliente asociado.</p>
+            @endif
+        </section>
+
+        @if ($sale->has_shipping || $canEdit)
+            <section class="card" aria-labelledby="sale-shipping-title">
+                <div class="card-header">
+                    <div>
+                        <h2 id="sale-shipping-title">Envío: cliente vs empresa</h2>
+                        <span class="muted">El monto al cliente y el costo del courier son independientes; juntos dan el margen real.</span>
+                    </div>
+                </div>
+
+                @if ($sale->has_shipping)
+                    @if ($sale->customerTrackingCode() || $sale->sistrack_last_error)
+                        <div class="stack-sm mb-4">
+                            @if ($sale->customerTrackingCode())
+                                @include('partials.courier-tracking', [
+                                    'code' => $sale->customerTrackingCode(),
+                                    'url' => $sale->courier_provider === 'tnt' ? $sale->courier_tracking_url : null,
+                                    'courier' => $sale->courier_provider === 'tnt' ? 'T&T' : 'Sistrack',
+                                ])
+                            @endif
+                            @if ($sale->sistrack_last_error)
+                                <p class="small text-danger m-0">{{ $sale->sistrack_last_error }}</p>
+                            @endif
+                        </div>
+                    @endif
+                    <dl class="dl mb-4">
+                        <dt>Empresa</dt><dd>{{ $sale->shippingCarrier?->name ?? '—' }}</dd>
+                        <dt>Tipo T&amp;T</dt><dd>{{ \App\Support\TntAgencies::TYPE_LABELS[$sale->tntDeliveryType()] ?? 'Puerta a puerta' }}</dd>
+                        @if ($sale->isAgencyToAgency())
+                            <dt>Agencia destino</dt><dd>{{ \App\Support\TntAgencies::name((int) $sale->tnt_destination_agency_id) ?? '—' }}</dd>
+                        @endif
+                    </dl>
+                    <dl class="summary mb-4">
+                        <div><dt>Cobrado al cliente</dt><dd>{{ money($sale->shipping_amount) }}</dd></div>
+                        @if ($canSeeCosts)
+                            <div><dt>Costo envío (empresa)</dt><dd>{{ money($sale->carrier_shipping_cost) }}</dd></div>
+                            <div><dt>Comisión COD</dt><dd>{{ money($sale->carrier_commission_amount) }}</dd></div>
+                            <div><dt>Costo total empresa</dt><dd>{{ money($sale->carrierCostTotal()) }}</dd></div>
+                            <div class="summary-total"><dt title="Envío cobrado al cliente − costo de envío de la empresa (sin comisión COD)">Dif. envío (cliente − empresa)</dt><dd><x-money :value="$sale->shippingSpread()" /></dd></div>
+                        @endif
+                    </dl>
+                @endif
+
+                @if ($canEdit)
+                    <form method="POST" action="{{ route('sales.sales.shipping.update', $sale) }}" data-sale-edit>
+                        @csrf
+                        @method('PATCH')
+                        <x-field label="Envío cobrado al cliente" for="shipping_amount" :hint="$sale->has_shipping ? 'Si hay producto con envío gratis, queda en $0 al recalcular.' : 'Esta venta está marcada sin envío.'">
+                            <input
+                                id="shipping_amount"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                name="shipping_amount"
+                                value="{{ old('shipping_amount', number_format((float) $sale->shipping_amount, 2, '.', '')) }}"
+                                @disabled(! $sale->has_shipping)
+                            >
+                        </x-field>
                         @php
                             $selectedType = old('tnt_delivery_type', $sale->tntDeliveryType());
                         @endphp
-                        <select id="tnt_delivery_type" name="tnt_delivery_type" data-tnt-delivery-type @disabled(! $sale->has_shipping)>
-                            @foreach ($tntDeliveryTypes ?? [] as $type => $label)
-                                <option value="{{ $type }}" @selected($selectedType === $type)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="field" data-tnt-agency-fields style="{{ $selectedType === \App\Support\TntAgencies::TYPE_AGENCY ? '' : 'display:none' }}">
-                        <label for="tnt_destination_agency_id">Agencia de destino</label>
-                        <input type="hidden" name="tnt_origin_agency_id" value="{{ old('tnt_origin_agency_id', $sale->tnt_origin_agency_id ?: ($tntDefaultOriginAgencyId ?? 606)) }}">
-                        <select id="tnt_destination_agency_id" name="tnt_destination_agency_id">
-                            <option value="">— Selecciona agencia —</option>
-                            @foreach ($tntAgencies ?? [] as $agency)
-                                <option value="{{ $agency['id'] }}" @selected((string) old('tnt_destination_agency_id', $sale->tnt_destination_agency_id) === (string) $agency['id'])>
-                                    {{ $agency['name'] }} ({{ $agency['municipality'] }})
+                        <x-field label="Tipo de envío T&T" for="tnt_delivery_type">
+                            <select id="tnt_delivery_type" name="tnt_delivery_type" data-tnt-delivery-type data-no-search @disabled(! $sale->has_shipping)>
+                                @foreach ($tntDeliveryTypes ?? [] as $type => $label)
+                                    <option value="{{ $type }}" @selected($selectedType === $type)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </x-field>
+                        <div class="field" data-tnt-agency-fields style="{{ $selectedType === \App\Support\TntAgencies::TYPE_AGENCY ? '' : 'display:none' }}">
+                            <label for="tnt_destination_agency_id">Agencia de destino</label>
+                            <input type="hidden" name="tnt_origin_agency_id" value="{{ old('tnt_origin_agency_id', $sale->tnt_origin_agency_id ?: ($tntDefaultOriginAgencyId ?? 606)) }}">
+                            <select id="tnt_destination_agency_id" name="tnt_destination_agency_id">
+                                <option value="">— Selecciona agencia —</option>
+                                @foreach ($tntAgencies ?? [] as $agency)
+                                    <option value="{{ $agency['id'] }}" @selected((string) old('tnt_destination_agency_id', $sale->tnt_destination_agency_id) === (string) $agency['id'])>
+                                        {{ $agency['name'] }} ({{ $agency['municipality'] }})
+                                    </option>
+                                @endforeach
+                            </select>
+                            <span class="field-hint">Origen por defecto: Hub Ilopango. T&amp;T no deja cambiar puerta a puerta en una guía ya creada; hay que reenviar.</span>
+                        </div>
+                        <x-field label="Notas" for="sale_notes">
+                            <textarea id="sale_notes" name="notes" rows="3">{{ old('notes', $sale->notes) }}</textarea>
+                        </x-field>
+                        <div class="form-actions">
+                            <button class="btn" type="submit">Guardar envío / notas</button>
+                        </div>
+                    </form>
+                @elseif ($sale->notes)
+                    <p class="m-0"><strong>Notas:</strong> {{ $sale->notes }}</p>
+                @endif
+            </section>
+        @elseif ($sale->notes)
+            <section class="card"><strong>Notas:</strong> {{ $sale->notes }}</section>
+        @endif
+
+        <section class="card" aria-labelledby="sale-seller-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="sale-seller-title">Vendedor</h2>
+                    <span class="muted">Puedes reasignar el vendedor. El número de venta ({{ $sale->number }}) no cambia.</span>
+                </div>
+            </div>
+
+            @if (! $sale->isVoided() && ($sellers ?? collect())->isNotEmpty())
+                <form method="POST" action="{{ route('sales.sales.seller.update', $sale) }}">
+                    @csrf
+                    @method('PATCH')
+                    <x-field label="Vendedor" for="seller_id" required>
+                        <select id="seller_id" name="seller_id" required data-placeholder="Buscar vendedor…">
+                            @foreach ($sellers as $seller)
+                                <option value="{{ $seller->id }}" @selected((int) old('seller_id', $sale->seller_id) === (int) $seller->id)>
+                                    {{ $seller->sale_prefix ?: 'V-' }} {{ $seller->code }} — {{ $seller->name }}
                                 </option>
                             @endforeach
                         </select>
-                        <p class="muted" style="margin:.35rem 0 0">Origen por defecto: Hub Ilopango. T&amp;T no deja cambiar puerta a puerta en una guía ya creada; hay que reenviar.</p>
-                    </div>
-                    <div class="field">
-                        <label for="sale_notes">Notas</label>
-                        <textarea id="sale_notes" name="notes" rows="3">{{ old('notes', $sale->notes) }}</textarea>
-                    </div>
-                </div>
-                <div class="actions">
-                    <button class="btn" type="submit">Guardar envío / notas</button>
-                </div>
-            </form>
-        @elseif ($sale->notes)
-            <p style="margin:0"><strong>Notas:</strong> {{ $sale->notes }}</p>
-        @endif
-    </div>
-@elseif ($sale->notes)
-    <div class="card" style="margin-bottom:1rem"><strong>Notas:</strong> {{ $sale->notes }}</div>
-@endif
-
-<div class="card" style="margin-bottom:1rem">
-    <div class="topbar" style="margin-bottom:.75rem">
-        <div>
-            <h2 style="margin:0;font-size:1.1rem">Ítems</h2>
-            <p class="muted" style="margin:.35rem 0 0">
-                @if ($canEdit)
-                    Puedes corregir cantidad, precio y descuentos de línea (todo con IVA incluido). El stock FIFO y la comisión COD se recalculan.
-                @endif
-            </p>
-        </div>
-    </div>
-
-    @if ($canEdit)
-        <form method="POST" action="{{ route('sales.sales.discounts.update', $sale) }}" data-sale-edit style="margin-bottom:1.25rem;padding:1rem;border:1px solid var(--line);border-radius:8px;background:var(--bg, #fafafa)">
-            @csrf
-            @method('PATCH')
-            <h3 style="margin:0 0 .5rem;font-size:1rem">Rectificar total de productos</h3>
-            <p class="muted" style="margin:0 0 .75rem">
-                Escribe el <strong>total de productos</strong> que quieres cobrar (sin envío). Se ajusta el descuento global automáticamente.
-                Total actual productos: {{ money((float) $sale->total - (float) $sale->shipping_amount) }} · a cobrar con envío: {{ money($sale->total) }}
-            </p>
-            <div class="grid-3" style="align-items:end">
-                <div class="field" style="margin:0">
-                    <label for="target_products_total_with_vat">Total productos deseado</label>
-                    <input
-                        id="target_products_total_with_vat"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        name="target_products_total_with_vat"
-                        value="{{ old('target_products_total_with_vat') }}"
-                        placeholder="{{ number_format((float) $sale->total - (float) $sale->shipping_amount, 2, '.', '') }}"
-                    >
-                </div>
-                <div class="field" style="margin:0">
-                    <label for="discount_percent">Desc. global %</label>
-                    <input id="discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', number_format((float) $sale->discount_percent, 2, '.', '')) }}">
-                </div>
-                <div class="field" style="margin:0">
-                    <label for="discount_amount">Desc. global monto</label>
-                    <input id="discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $sale->discount_amount, 2, '.', '')) }}">
-                </div>
-            </div>
-            <div class="actions" style="margin-top:.75rem">
-                <button class="btn" type="submit">Aplicar total / descuentos</button>
-            </div>
-            <p class="muted" style="margin:.5rem 0 0;font-size:.85rem">
-                Si llenas el total deseado, se ignora el % y se calcula el monto de descuento. Para subir el total por encima del bruto, edita el precio unitario de la línea.
-            </p>
-        </form>
-    @elseif ((float) $sale->discount_percent > 0 || (float) $sale->discount_amount > 0)
-        <p class="muted" style="margin:0 0 1rem">
-            Descuento global:
-            @if ((float) $sale->discount_percent > 0) {{ number_format((float) $sale->discount_percent, 2) }}% @endif
-            @if ((float) $sale->discount_amount > 0) {{ money($sale->discount_amount) }} @endif
-        </p>
-    @endif
-
-    <table>
-        <thead>
-            <tr>
-                <th>Producto</th>
-                <th>Cant.</th>
-                <th>Precio unit.</th>
-                <th>Desc. % / $</th>
-                <th>Total</th>
-                @if ($canSeeCosts)<th>Costo</th>@endif
-                @if ($canEdit)
-                    <th></th>
-                @endif
-            </tr>
-        </thead>
-        <tbody>
-            @foreach ($sale->items as $item)
-                @php
-                    $itemUnitWithVat = price_with_vat((float) $item->unit_price_without_vat);
-                @endphp
-                <tr>
-                    <td>
-                        {{ $item->product?->code }} — {{ $item->product?->name }}
-                        @if ($item->combo)
-                            <div class="muted" style="font-size:.8rem">Combo {{ $item->combo->code }} — {{ $item->combo->name }}</div>
-                        @endif
-                    </td>
-                    @if ($canEdit)
-                        <td colspan="3">
-                            <form method="POST" action="{{ route('sales.sales.items.update', [$sale, $item]) }}" data-sale-edit style="display:grid;grid-template-columns:4.5rem 5.5rem 4.25rem 4.25rem auto;gap:.35rem;align-items:center">
-                                @csrf
-                                @method('PATCH')
-                                <input type="number" min="0" step="1" name="quantity" value="{{ old('quantity', $item->quantity) }}" required title="Cantidad" style="margin:0;width:100%">
-                                <input type="number" min="0" step="0.01" name="unit_price_with_vat" value="{{ old('unit_price_with_vat', number_format($itemUnitWithVat, 2, '.', '')) }}" required title="Precio unitario" style="margin:0;width:100%">
-                                <input type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', number_format((float) $item->discount_percent, 2, '.', '')) }}" title="Desc. %" style="margin:0;width:100%">
-                                <input type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', number_format((float) $item->discount_amount, 2, '.', '')) }}" title="Desc. monto" style="margin:0;width:100%">
-                                <button class="btn btn-secondary" type="submit" style="padding:.4rem .65rem">OK</button>
-                            </form>
-                            <div class="muted" style="font-size:.75rem;margin-top:.25rem">cant · precio · desc% · desc$</div>
-                        </td>
-                    @else
-                        <td>{{ $item->quantity }}</td>
-                        <td>{{ money($itemUnitWithVat) }}</td>
-                        <td>
-                            @if ($item->discount_percent > 0) {{ number_format($item->discount_percent, 2) }}% @endif
-                            @if ($item->discount_amount > 0) {{ money($item->discount_amount) }} @endif
-                            @if ($item->discount_percent == 0 && $item->discount_amount == 0) — @endif
-                        </td>
+                    </x-field>
+                    <button class="btn btn-secondary w-full" type="submit">Actualizar vendedor</button>
+                </form>
+            @else
+                <p class="m-0"><strong>{{ $sale->seller?->name ?? '—' }}</strong>
+                    @if ($sale->seller)
+                        <span class="muted">· {{ $sale->seller->code }}</span>
                     @endif
-                    <td>{{ money($item->line_total) }}</td>
-                    @if ($canSeeCosts)<td>{{ money($item->cogs_total) }}</td>@endif
-                    @if ($canEdit)
-                        <td>
-                            <form method="POST" action="{{ route('sales.sales.items.destroy', [$sale, $item]) }}" data-sale-edit onsubmit="return confirm('¿Quitar este producto de la venta?')">
-                                @csrf
-                                @method('DELETE')
-                                <button class="btn btn-danger" type="submit" style="padding:.4rem .65rem">Quitar</button>
-                            </form>
-                        </td>
-                    @endif
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    @if ($canEdit)
-        <hr style="border:0;border-top:1px solid var(--line);margin:1.25rem 0">
-        <h3 style="margin:0 0 .75rem;font-size:1rem">Agregar producto</h3>
-        <form method="POST" action="{{ route('sales.sales.items.store', $sale) }}" data-sale-edit>
-            @csrf
-            <div class="grid-3" style="align-items:end">
-                <div class="field">
-                    <label for="add_product_id">Producto *</label>
-                    <select id="add_product_id" name="product_id" required data-searchable data-add-product>
-                        <option value="">— Selecciona —</option>
-                        @foreach ($products as $product)
-                            <option
-                                value="{{ $product->id }}"
-                                data-price="{{ number_format((float) $product->effectiveSalePriceWithVat(\App\Models\Product::PROMO_CHANNEL_SHIPPING), 2, '.', '') }}"
-                                @selected((string) old('product_id') === (string) $product->id)
-                            >
-                                {{ $product->code }} — {{ $product->name }}
-                                · stock {{ (int) ($product->stock_on_hand ?? 0) }}
-                                @if ($product->free_shipping) · envío gratis @endif
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="field">
-                    <label for="add_quantity">Cantidad *</label>
-                    <input id="add_quantity" type="number" min="1" step="1" name="quantity" value="{{ old('quantity', 1) }}" required>
-                </div>
-                <div class="field">
-                    <label for="add_unit_price_with_vat">Precio (USD) *</label>
-                    <input
-                        id="add_unit_price_with_vat"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        name="unit_price_with_vat"
-                        value="{{ old('unit_price_with_vat') }}"
-                        required
-                        data-add-price
-                    >
-                </div>
-            </div>
-            <div class="grid-2">
-                <div class="field">
-                    <label for="add_discount_percent">Desc. %</label>
-                    <input id="add_discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', 0) }}">
-                </div>
-                <div class="field">
-                    <label for="add_discount_amount">Desc. monto</label>
-                    <input id="add_discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', 0) }}">
-                </div>
-            </div>
-            <div class="actions">
-                <button class="btn" type="submit">Agregar a la venta</button>
-            </div>
-        </form>
-    @endif
+                </p>
+            @endif
+        </section>
+    </aside>
 </div>
-
-@if ($canSeeCosts)
-<div class="card">
-    <h2 style="margin-top:0;font-size:1.1rem">Desglose FIFO / COGS</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Producto</th>
-                <th>Lote</th>
-                <th>Cant.</th>
-                <th>P. compra</th>
-                <th>COGS</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach ($sale->items as $item)
-                @forelse ($item->lotAllocations as $allocation)
-                    <tr>
-                        <td>{{ $item->product?->code }}</td>
-                        <td>{{ $allocation->inventoryLot?->lot_number ?? 'On demand (sin lote)' }}</td>
-                        <td>{{ $allocation->quantity }}</td>
-                        <td>{{ money($allocation->purchase_price) }}</td>
-                        <td>{{ money($allocation->cogs_amount) }}</td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="5" class="muted">Sin asignaciones para {{ $item->product?->code }}</td>
-                    </tr>
-                @endforelse
-            @endforeach
-        </tbody>
-    </table>
-</div>
-@endif
 
 @if ($canEdit)
     @include('partials.sv-geo-script')
@@ -703,41 +734,30 @@
         'EESL' => 'Hoja carta normal, dos etiquetas por página.',
     ];
 @endphp
-<div id="label-modal" class="label-modal" hidden aria-hidden="true">
-    <div class="label-modal__backdrop" data-label-modal-close></div>
-    <form class="label-modal__panel" role="dialog" aria-modal="true" aria-labelledby="label-modal-title"
+<div id="label-modal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop" data-label-modal-close></div>
+    <form class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="label-modal-title"
           method="GET" action="{{ route('sales.sales.courier-label.one', $sale) }}" target="_blank" id="label-modal-form">
-        <h2 id="label-modal-title" style="margin:0 0 .25rem;font-size:1.15rem">Imprimir etiqueta T&amp;T</h2>
-        <p class="muted" style="margin:0 0 .9rem">{{ $sale->number }} · {{ $customer?->name }}</p>
-        <fieldset class="label-modal__sizes">
-            <legend class="muted" style="font-size:.85rem;margin-bottom:.45rem">Tamaño de la etiqueta</legend>
+        <h2 id="label-modal-title">Imprimir etiqueta T&amp;T</h2>
+        <p class="muted">{{ $sale->number }} · {{ $customer?->name }}</p>
+        <fieldset class="stack-sm">
+            <legend>Tamaño de la etiqueta</legend>
             @foreach (\App\Services\SistrackClient::LABEL_SIZES as $value => $label)
-                <label class="label-modal__option">
+                <label class="check">
                     <input type="radio" name="size" value="{{ $value }}" @checked($labelSize === $value)>
                     <span>
                         <strong>{{ $label }}</strong>
-                        <small class="muted">{{ $labelHints[$value] ?? '' }}</small>
+                        <span class="cell-sub">{{ $labelHints[$value] ?? '' }}</span>
                     </span>
                 </label>
             @endforeach
         </fieldset>
-        <div class="actions" style="margin-top:1rem;justify-content:flex-end">
+        <div class="form-actions">
             <button type="button" class="btn btn-secondary" data-label-modal-close>Cancelar</button>
             <button type="submit" class="btn">Imprimir</button>
         </div>
     </form>
 </div>
-<style>
-    .label-modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:1rem}
-    .label-modal[hidden]{display:none!important}
-    .label-modal__backdrop{position:absolute;inset:0;background:rgba(17,17,17,.45)}
-    .label-modal__panel{position:relative;width:min(440px,100%);background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:1.15rem 1.25rem}
-    .label-modal__sizes{border:0;margin:0;padding:0;display:grid;gap:.5rem}
-    .label-modal__option{display:flex;gap:.65rem;align-items:flex-start;padding:.6rem .75rem;border:1px solid var(--line);border-radius:var(--radius);cursor:pointer}
-    .label-modal__option:has(input:checked){border-color:var(--accent,#e85d04);background:#fff8f1}
-    .label-modal__option input{margin-top:.2rem}
-    .label-modal__option span{display:grid;gap:.1rem}
-</style>
 <script>
 (() => {
     const modal = document.getElementById('label-modal');
@@ -761,28 +781,18 @@
 @endif
 
 @if ($sale->canSendToSistrack() || $sale->canResendToSistrack())
-<div id="sistrack-modal" class="sistrack-modal" hidden aria-hidden="true">
-    <div class="sistrack-modal__backdrop"></div>
-    <div class="sistrack-modal__panel" role="dialog" aria-modal="true" aria-labelledby="sistrack-modal-title">
-        <h2 id="sistrack-modal-title" style="margin:0 0 .5rem;font-size:1.15rem">{{ $sale->canResendToSistrack() ? 'Reenviando a '.$courierName : 'Enviando a '.$courierName }}</h2>
-        <p class="muted" id="sistrack-modal-current" style="margin:0 0 .75rem">Preparando…</p>
-        <div class="sistrack-modal__progress-wrap">
-            <div class="sistrack-modal__progress" id="sistrack-modal-bar" style="width:0%"></div>
-        </div>
-        <p id="sistrack-modal-count" style="margin:.75rem 0 0;font-weight:600">0 / 1 ventas</p>
-        <div class="actions" style="margin-top:1rem;justify-content:flex-end">
+<div id="sistrack-modal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="sistrack-modal-title">
+        <h2 id="sistrack-modal-title">{{ $sale->canResendToSistrack() ? 'Reenviando a '.$courierName : 'Enviando a '.$courierName }}</h2>
+        <p class="muted" id="sistrack-modal-current">Preparando…</p>
+        <div class="bar bar-accent"><span id="sistrack-modal-bar" style="width:0%"></span></div>
+        <p class="strong mt-3" id="sistrack-modal-count">0 / 1 ventas</p>
+        <div class="form-actions">
             <button type="button" class="btn btn-secondary" id="sistrack-modal-close" hidden>Cerrar</button>
         </div>
     </div>
 </div>
-<style>
-    .sistrack-modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:1rem}
-    .sistrack-modal[hidden]{display:none!important}
-    .sistrack-modal__backdrop{position:absolute;inset:0;background:rgba(17,17,17,.45)}
-    .sistrack-modal__panel{position:relative;width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:1.15rem 1.25rem}
-    .sistrack-modal__progress-wrap{height:.55rem;background:#eee;border-radius:999px;overflow:hidden}
-    .sistrack-modal__progress{height:100%;background:var(--accent,#e85d04);transition:width .25s ease}
-</style>
 <script>
 (() => {
     const form = document.getElementById('sistrack-one-form');

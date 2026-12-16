@@ -3,16 +3,18 @@
 @section('title', 'Proveedores')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Proveedores</h1>
-        <p class="muted">Catálogo de proveedores del inventario</p>
-    </div>
-    <a class="btn" href="{{ route('inventory.suppliers.create') }}">Nuevo proveedor</a>
-</div>
+<x-page-header title="Proveedores" subtitle="Catálogo de proveedores del inventario">
+    <x-slot:actions>
+        <a class="btn" href="{{ route('inventory.suppliers.create') }}">Nuevo proveedor</a>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="card">
-    <table>
+<div class="card card-flush">
+    <div class="card-header">
+        <h2>Listado</h2>
+        <span class="muted">{{ $suppliers->total() }} proveedor(es)</span>
+    </div>
+    <x-table>
         <thead>
             <tr>
                 <th>Código</th>
@@ -20,33 +22,30 @@
                 <th>Contacto</th>
                 <th>Teléfono</th>
                 <th>Estado</th>
-                <th></th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($suppliers as $supplier)
-                <tr>
-                    <td>{{ $supplier->code }}</td>
-                    <td><a href="{{ route('inventory.suppliers.show', $supplier) }}">{{ $supplier->name }}</a></td>
+                <tr @class(['row-muted' => ! $supplier->is_active])>
+                    <td class="mono nowrap">{{ $supplier->code }}</td>
+                    <td><a class="cell-title" href="{{ route('inventory.suppliers.show', $supplier) }}">{{ $supplier->name }}</a></td>
                     <td>{{ $supplier->contact_name ?: '—' }}</td>
-                    <td>{{ $supplier->phone ?: '—' }}</td>
+                    <td class="tabular nowrap">{{ $supplier->phone ?: '—' }}</td>
                     <td>
-                        <span class="badge {{ $supplier->is_active ? 'badge-ok' : 'badge-off' }}">
-                            {{ $supplier->is_active ? 'Activo' : 'Inactivo' }}
-                        </span>
+                        <x-badge :tone="$supplier->is_active ? 'ok' : 'neutral'">{{ $supplier->is_active ? 'Activo' : 'Inactivo' }}</x-badge>
                     </td>
-                    <td class="actions">
-                        <a href="{{ route('inventory.suppliers.edit', $supplier) }}">Editar</a>
+                    <td class="actions-cell">
+                        <a class="btn btn-sm btn-secondary" href="{{ route('inventory.suppliers.edit', $supplier) }}">Editar</a>
                     </td>
                 </tr>
             @empty
-                <tr>
-                    <td colspan="6" class="muted">Aún no hay proveedores.</td>
-                </tr>
+                <x-empty :colspan="6" title="Aún no hay proveedores">Crea el primero con “Nuevo proveedor”.</x-empty>
             @endforelse
         </tbody>
-    </table>
-
-    <div style="margin-top:1rem">{{ $suppliers->links() }}</div>
+    </x-table>
+    @if ($suppliers->hasPages())
+        <div class="card-footer">{{ $suppliers->links() }}</div>
+    @endif
 </div>
 @endsection

@@ -3,78 +3,87 @@
 @section('title', 'Comisiones')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Comisiones por venta</h1>
-        <p class="muted">En tiempo real · solo ventas <strong>entregadas</strong> generan comisión · {{ $from->format('d/m/Y') }} – {{ $to->format('d/m/Y') }}</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('sales.seller-settlements.index') }}">Liquidaciones</a>
-</div>
+<x-page-header title="Comisiones por venta" subtitle="En tiempo real · solo ventas entregadas generan comisión · {{ $from->format('d/m/Y') }} – {{ $to->format('d/m/Y') }}">
+    <x-slot:actions>
+        <a class="btn btn-secondary" href="{{ route('sales.seller-settlements.index') }}">Liquidaciones</a>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($error)
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">{{ $error }}</div>
+    <x-alert tone="danger">{{ $error }}</x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('sales.commissions.index') }}" style="flex-wrap:wrap;align-items:end">
-        <div class="field" style="margin:0">
-            <label for="period_type">Período</label>
-            <select id="period_type" name="period_type">
+<form class="card filter-card" method="GET" action="{{ route('sales.commissions.index') }}" role="search" aria-label="Elegir período">
+    <div class="filters">
+        <x-field label="Período" for="period_type">
+            <select id="period_type" name="period_type" data-no-search>
                 @foreach (\App\Models\SellerSettlement::PERIOD_LABELS as $value => $label)
                     <option value="{{ $value }}" @selected($periodType === $value)>{{ $label }}</option>
                 @endforeach
             </select>
-        </div>
-        <div class="field" style="margin:0" id="anchor-field">
-            <label for="anchor_date">Fecha de referencia</label>
+        </x-field>
+        <x-field label="Fecha de referencia" for="anchor_date" id="anchor-field">
             <input id="anchor_date" type="date" name="anchor_date" value="{{ $anchorDate }}">
-        </div>
-        <div class="field" style="margin:0" id="from-field">
-            <label for="from">Desde</label>
+        </x-field>
+        <x-field label="Desde" for="from" id="from-field">
             <input id="from" type="date" name="from" value="{{ request('from', $from->toDateString()) }}">
-        </div>
-        <div class="field" style="margin:0" id="to-field">
-            <label for="to">Hasta</label>
+        </x-field>
+        <x-field label="Hasta" for="to" id="to-field">
             <input id="to" type="date" name="to" value="{{ request('to', $to->toDateString()) }}">
+        </x-field>
+        <div class="filters-actions">
+            <button class="btn" type="submit">Ver</button>
         </div>
-        <button class="btn" type="submit">Ver</button>
-    </form>
+    </div>
+</form>
+
+<div class="kpis">
+    <x-kpi label="Ganada en el período" :value="money($totals['earned'])" hint="Ventas entregadas" />
+    <x-kpi label="Ya liquidada" :value="money($totals['settled'])" />
+    <x-kpi label="Pendiente de pagar" :value="money($totals['pending'])" tone="warn" accent />
+    <x-kpi label="Por entregar (posible)" :value="money($totals['upcoming'])" hint="Confirmadas o en ruta" />
 </div>
 
-<div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
-    <div class="card">Ganada en el período<strong>{{ money($totals['earned']) }}</strong></div>
-    <div class="card">Ya liquidada<strong>{{ money($totals['settled']) }}</strong></div>
-    <div class="card">Pendiente de pagar<strong style="color:var(--signal)">{{ money($totals['pending']) }}</strong></div>
-    <div class="card">Por entregar (posible)<strong class="muted">{{ money($totals['upcoming']) }}</strong></div>
-</div>
-
-<div class="card">
-    <table>
+<div class="card card-flush">
+    <x-table>
         <thead>
             <tr>
                 <th>Vendedor</th>
-                <th>Comisión</th>
-                <th>Entregadas</th>
-                <th>Ganada</th>
-                <th>Ya liquidada</th>
-                <th>Pendiente</th>
-                <th>Por entregar</th>
-                <th></th>
+                <th class="num" title="Ventas entregadas en el período y su total cobrado">Entregadas</th>
+                <th class="num" title="Comisión ganada con la comisión actual del vendedor">Ganada</th>
+                <th class="num">Ya liquidada</th>
+                <th class="num" title="Ganada − ya liquidada">Pendiente</th>
+                <th class="num" title="Comisión posible de ventas confirmadas o en ruta">Por entregar</th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
-                    <td><a href="{{ route('sales.sellers.show', $row['seller']) }}">{{ $row['seller']->name }}</a></td>
-                    <td class="muted">{{ $row['seller']->commissionSummary() }}</td>
-                    <td>{{ $row['delivered_count'] }}<div class="muted">{{ money($row['delivered_total']) }}</div></td>
-                    <td><strong>{{ money($row['earned']) }}</strong></td>
-                    <td>{{ money($row['settled']) }}<div class="muted">{{ $row['settled_count'] }} ventas</div></td>
-                    <td><strong style="color:var(--signal)">{{ money($row['pending']) }}</strong><div class="muted">{{ $row['pending_count'] }} ventas</div></td>
-                    <td class="muted">{{ money($row['upcoming']) }}<div>{{ $row['upcoming_count'] }} en ruta / confirmadas</div></td>
                     <td>
+                        <a class="cell-title" href="{{ route('sales.sellers.show', $row['seller']) }}">{{ $row['seller']->name }}</a>
+                        <span class="cell-sub">{{ $row['seller']->commissionSummary() }}</span>
+                    </td>
+                    <td class="num">
+                        {{ $row['delivered_count'] }}
+                        <span class="cell-sub"><x-money :value="$row['delivered_total']" muted /></span>
+                    </td>
+                    <td class="num strong"><x-money :value="$row['earned']" /></td>
+                    <td class="num">
+                        <x-money :value="$row['settled']" />
+                        <span class="cell-sub">{{ $row['settled_count'] }} ventas</span>
+                    </td>
+                    <td class="num">
+                        <x-money class="strong text-accent" :value="$row['pending']" />
+                        <span class="cell-sub">{{ $row['pending_count'] }} ventas</span>
+                    </td>
+                    <td class="num">
+                        <x-money :value="$row['upcoming']" muted />
+                        <span class="cell-sub">{{ $row['upcoming_count'] }} en ruta / confirmadas</span>
+                    </td>
+                    <td class="actions-cell">
                         @if ($row['pending_count'] > 0)
-                            <a class="btn btn-secondary" href="{{ route('sales.seller-settlements.create', [
+                            <a class="btn btn-sm btn-secondary" href="{{ route('sales.seller-settlements.create', [
                                 'seller_id' => $row['seller']->id,
                                 'period_type' => $periodType,
                                 'anchor_date' => $anchorDate,
@@ -85,11 +94,25 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="muted">Ningún vendedor tiene comisión activa. Actívala en la ficha del vendedor (Editar → «Tiene comisión por venta»).</td></tr>
+                <x-empty :colspan="7" title="Ningún vendedor tiene comisión activa.">
+                    Actívala en la ficha del vendedor (Editar → «Tiene comisión por venta»).
+                </x-empty>
             @endforelse
         </tbody>
-    </table>
-    <p class="muted" style="margin:.75rem 0 0;font-size:.85rem">
+        @if ($rows->isNotEmpty())
+            <tfoot>
+                <tr>
+                    <td colspan="2">Total</td>
+                    <td class="num"><x-money :value="$totals['earned']" /></td>
+                    <td class="num"><x-money :value="$totals['settled']" /></td>
+                    <td class="num"><x-money :value="$totals['pending']" /></td>
+                    <td class="num"><x-money :value="$totals['upcoming']" /></td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        @endif
+    </x-table>
+    <p class="card-footer small muted m-0">
         «Ganada» usa la comisión actual de cada vendedor. «Por entregar» son ventas confirmadas o en ruta vendidas en el período: generan comisión cuando se entreguen.
     </p>
 </div>

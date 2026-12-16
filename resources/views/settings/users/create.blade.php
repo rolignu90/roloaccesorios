@@ -3,16 +3,16 @@
 @section('title', 'Nuevo usuario')
 
 @section('content')
-<div class="topbar">
-    <div><h1>Nuevo usuario</h1></div>
-    <a class="btn btn-secondary" href="{{ route('settings.users.index') }}">Volver</a>
-</div>
+<x-page-header title="Nuevo usuario" subtitle="Cada persona entra con su propio usuario. Sin contraseña se genera una temporal." :back="route('settings.users.index')" back-label="Usuarios" />
 
 <div class="card" style="max-width:860px">
     <form method="POST" action="{{ route('settings.users.store') }}">
         @csrf
         @include('settings.users._form')
-        <button class="btn" type="submit">Crear usuario</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('settings.users.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Crear usuario</button>
+        </div>
     </form>
 </div>
 @endsection

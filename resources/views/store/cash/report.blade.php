@@ -21,6 +21,7 @@
         .row span:last-child { white-space: nowrap; text-align: right; }
         .strong { font-weight: 700; }
         .big { font-size: 15px; font-weight: 700; }
+        .signature { margin-top: 10mm; }
         .toolbar { width: 80mm; margin: 0 auto 1rem; display: flex; gap: .5rem; font-family: system-ui, sans-serif; }
         .toolbar a, .toolbar button { flex: 1; text-align: center; padding: .7rem; border-radius: .4rem; border: 1px solid #111; background: #111; color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
         .toolbar .secondary { background: #fff; color: #111; }
@@ -70,7 +71,7 @@
     @endunless
 
     <div class="sep"></div>
-    <div style="margin-top:10mm" class="center">______________________<br>Firma</div>
+    <div class="center signature">______________________<br>Firma</div>
 </div>
 
 <div class="toolbar">

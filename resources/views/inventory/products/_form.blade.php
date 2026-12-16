@@ -10,110 +10,113 @@
     }
 @endphp
 
-<div class="grid-2">
-    <div class="field">
-        <label for="code">Código *</label>
-        <input id="code" type="text" name="code" value="{{ old('code', $product?->code) }}" required>
+<section class="form-section" aria-labelledby="pf-basic">
+    <h2 class="form-section-title" id="pf-basic">Producto</h2>
+    <div class="grid-2">
+        <x-field label="Código" for="code" required>
+            <input id="code" type="text" name="code" value="{{ old('code', $product?->code) }}" required>
+        </x-field>
+        <x-field label="Nombre" for="name" required>
+            <input id="name" type="text" name="name" value="{{ old('name', $product?->name) }}" required>
+        </x-field>
     </div>
-    <div class="field">
-        <label for="name">Nombre *</label>
-        <input id="name" type="text" name="name" value="{{ old('name', $product?->name) }}" required>
+    <x-field label="Descripción" for="description">
+        <textarea id="description" name="description">{{ old('description', $product?->description) }}</textarea>
+    </x-field>
+    <div class="grid-3">
+        <x-field label="Unidad" for="unit" required>
+            <input id="unit" type="text" name="unit" value="{{ old('unit', $product?->unit ?? 'unidad') }}" required>
+        </x-field>
+        <x-field label="Peso (kg)" for="weight" hint="Para etiquetas de envío.">
+            <input id="weight" type="number" min="0" step="0.001" name="weight" value="{{ old('weight', $product?->weight) }}" placeholder="0.250">
+        </x-field>
     </div>
-</div>
-<div class="field">
-    <label for="description">Descripción</label>
-    <textarea id="description" name="description">{{ old('description', $product?->description) }}</textarea>
-</div>
-<div class="grid-3">
-    <div class="field">
-        <label for="unit">Unidad *</label>
-        <input id="unit" type="text" name="unit" value="{{ old('unit', $product?->unit ?? 'unidad') }}" required>
-    </div>
-    <div class="field">
-        <label for="weight">Peso (kg)</label>
-        <input id="weight" type="number" min="0" step="0.001" name="weight" value="{{ old('weight', $product?->weight) }}" placeholder="Para etiquetas de envío">
-    </div>
-    <div class="field" style="display:flex;align-items:flex-end;padding-bottom:.4rem;gap:1.25rem;flex-wrap:wrap">
+    <div class="cluster">
         <input type="hidden" name="is_active" value="0">
-        <label>
+        <label class="check">
             <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $product?->is_active ?? true))>
             Activo
         </label>
         <input type="hidden" name="free_shipping" value="0">
-        <label>
+        <label class="check">
             <input type="checkbox" name="free_shipping" value="1" @checked(old('free_shipping', $product?->free_shipping ?? false))>
             Envío gratis
         </label>
         <input type="hidden" name="on_demand" value="0">
-        <label>
+        <label class="check">
             <input type="checkbox" name="on_demand" value="1" @checked(old('on_demand', $product?->on_demand ?? false))>
             On demand (vender sin stock)
         </label>
         <input type="hidden" name="is_favorite" value="0">
-        <label>
+        <label class="check">
             <input type="checkbox" name="is_favorite" value="1" @checked(old('is_favorite', $product?->is_favorite ?? false))>
             Favorito (acceso rápido en ventas)
         </label>
     </div>
-    <p class="muted" style="margin:.35rem 0 0;width:100%">Si hay stock, primero se agota FIFO; solo lo que falte queda como on demand (para comprar). Los favoritos aparecen como botones al crear una venta.</p>
-</div>
-<div class="grid-3">
-    <div class="field">
-        <label for="sale_price_with_vat">Precio de venta con IVA (USD) *</label>
-        <input
-            id="sale_price_with_vat"
-            type="number"
-            min="0"
-            step="0.01"
-            name="sale_price_with_vat"
-            value="{{ old('sale_price_with_vat', $product ? number_format($product->salePriceWithVat(), 2, '.', '') : '0.00') }}"
-            required
-        >
-        <p class="muted" style="margin:.35rem 0 0">
-            IVA {{ number_format(vat_rate() * 100, 0) }}% · se guarda la base sin IVA automáticamente
-            @if ($product?->exists)
-                (base actual {{ money($product->sale_price_without_vat) }})
-            @endif
-        </p>
-    </div>
-    <div class="field">
-        <label for="wholesale_price_with_vat">Precio reventa / mayoreo c/IVA (USD)</label>
-        <input
-            id="wholesale_price_with_vat"
-            type="number"
-            min="0"
-            step="0.01"
-            name="wholesale_price_with_vat"
-            value="{{ old('wholesale_price_with_vat', $product && $product->wholesale_price_without_vat !== null ? number_format($product->wholesalePriceWithVat(), 2, '.', '') : '') }}"
-            placeholder="Para consignación y mayoreo"
-        >
-        <p class="muted" style="margin:.35rem 0 0">Usado al entregar en consignación a vendedores o clientes. Opcional.</p>
-    </div>
-    <div class="field">
-        <label for="min_stock">Stock mínimo (alertas) *</label>
-        <input id="min_stock" type="number" min="0" name="min_stock" value="{{ old('min_stock', $product?->min_stock ?? 0) }}" required>
-        <p class="muted" style="margin:.35rem 0 0">Si el stock llega a este nivel o menos, se marca en alerta. Usa 0 para no alertar. No aplica a productos on demand.</p>
-    </div>
-</div>
-<div class="field">
-    <label for="stock_on_hand">Stock actual</label>
-    @php
-        $currentStock = (int) ($stockOnHand ?? $product?->stock_on_hand ?? $product?->stockOnHand() ?? 0);
-    @endphp
-    <input id="stock_on_hand" type="number" value="{{ $currentStock }}" disabled>
-    <p class="muted" style="margin:.35rem 0 0">
-        Se actualiza con entradas de stock, ventas y consignaciones (FIFO).
-        @if ($product?->exists)
-            <a href="{{ route('inventory.stock.create', ['product_id' => $product->id]) }}">Registrar entrada</a>
-        @endif
-    </p>
-</div>
+    <p class="field-hint">Si hay stock, primero se agota FIFO; solo lo que falte queda como on demand (para comprar). Los favoritos aparecen como botones al crear una venta.</p>
+</section>
 
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
-    <div>
-        <strong>Promociones por canal</strong>
-        <p class="muted" style="margin:.25rem 0 0">Cada canal puede tener su propio precio o % de descuento. Si un canal no tiene promo, cobra el precio de venta.</p>
+<section class="form-section" aria-labelledby="pf-prices">
+    <h2 class="form-section-title" id="pf-prices">Precio y stock</h2>
+    <div class="grid-3">
+        <div class="field">
+            <label for="sale_price_with_vat" class="required">Precio de venta c/IVA (USD)</label>
+            <input
+                id="sale_price_with_vat"
+                type="number"
+                min="0"
+                step="0.01"
+                name="sale_price_with_vat"
+                value="{{ old('sale_price_with_vat', $product ? number_format($product->salePriceWithVat(), 2, '.', '') : '0.00') }}"
+                required
+            >
+            @error('sale_price_with_vat')<span class="field-error">{{ $message }}</span>@enderror
+            <span class="field-hint">
+                IVA {{ number_format(vat_rate() * 100, 0) }}% · se guarda la base sin IVA automáticamente
+                @if ($product?->exists)
+                    (base actual {{ money($product->sale_price_without_vat) }})
+                @endif
+            </span>
+        </div>
+        <div class="field">
+            <label for="wholesale_price_with_vat">Precio reventa / mayoreo c/IVA (USD)</label>
+            <input
+                id="wholesale_price_with_vat"
+                type="number"
+                min="0"
+                step="0.01"
+                name="wholesale_price_with_vat"
+                value="{{ old('wholesale_price_with_vat', $product && $product->wholesale_price_without_vat !== null ? number_format($product->wholesalePriceWithVat(), 2, '.', '') : '') }}"
+                placeholder="Para consignación y mayoreo"
+            >
+            @error('wholesale_price_with_vat')<span class="field-error">{{ $message }}</span>@enderror
+            <span class="field-hint">Usado al entregar en consignación a vendedores o clientes. Opcional.</span>
+        </div>
+        <x-field label="Stock mínimo (alertas)" for="min_stock" required hint="Si el stock llega a este nivel o menos, se marca en alerta. Usa 0 para no alertar. No aplica a productos on demand.">
+            <input id="min_stock" type="number" min="0" name="min_stock" value="{{ old('min_stock', $product?->min_stock ?? 0) }}" required>
+        </x-field>
     </div>
+    <div class="grid-3">
+        <div class="field">
+            <label for="stock_on_hand">Stock actual</label>
+            @php
+                $currentStock = (int) ($stockOnHand ?? $product?->stock_on_hand ?? $product?->stockOnHand() ?? 0);
+            @endphp
+            <input id="stock_on_hand" type="number" value="{{ $currentStock }}" disabled>
+            <span class="field-hint">
+                Se actualiza con entradas de stock, ventas y consignaciones (FIFO).
+                @if ($product?->exists)
+                    <a href="{{ route('inventory.stock.create', ['product_id' => $product->id]) }}">Registrar entrada</a>
+                @endif
+            </span>
+        </div>
+    </div>
+</section>
+
+<section class="form-section" aria-labelledby="pf-promos">
+    <h2 class="form-section-title" id="pf-promos">Promociones por canal</h2>
+    <p class="field-hint mt-0 mb-3">Cada canal puede tener su propio precio o % de descuento. Si un canal no tiene promo, cobra el precio de venta.</p>
+    <div class="grid-3">
     @foreach ([
         'store' => 'Tienda / HUB',
         'shipping' => 'Envíos',
@@ -127,24 +130,26 @@
             $type = old($typeKey, $product?->{$typeKey} ?? 'amount');
             $value = old($valueKey, $product?->{$valueKey});
         @endphp
-        <div class="card" style="margin:.75rem 0 0;padding:.85rem;background:#fff" data-promo-row>
-            <label style="display:flex;align-items:center;gap:.4rem;font-weight:500;margin:0 0 .65rem">
-                <input type="hidden" name="{{ $flag }}" value="0">
-                <input type="checkbox" name="{{ $flag }}" value="1" @checked($on) data-promo-row-toggle>
-                {{ $channelLabel }}
-            </label>
-            <div class="grid-2" data-promo-row-fields>
-                <div class="field" style="margin:0">
+        <fieldset class="m-0" data-promo-row>
+            <legend>
+                <label class="check">
+                    <input type="hidden" name="{{ $flag }}" value="0">
+                    <input type="checkbox" name="{{ $flag }}" value="1" @checked($on) data-promo-row-toggle>
+                    {{ $channelLabel }}
+                </label>
+            </legend>
+            <div data-promo-row-fields>
+                <div class="field">
                     <label for="{{ $typeKey }}">Tipo</label>
                     <select id="{{ $typeKey }}" name="{{ $typeKey }}" data-promo-row-type data-no-search>
                         <option value="amount" @selected($type === 'amount')>Monto (precio promo c/IVA)</option>
                         <option value="percent" @selected($type === 'percent')>Porcentaje de descuento</option>
                     </select>
                     @error($typeKey)
-                        <p class="muted" style="margin:.35rem 0 0;color:#b45309">{{ $message }}</p>
+                        <span class="field-error">{{ $message }}</span>
                     @enderror
                 </div>
-                <div class="field" style="margin:0">
+                <div class="field mb-0">
                     <label for="{{ $valueKey }}" data-promo-row-value-label>
                         {{ $type === 'percent' ? 'Descuento (%)' : 'Precio promo c/IVA (USD)' }}
                     </label>
@@ -158,21 +163,22 @@
                         data-promo-row-value
                     >
                     @error($valueKey)
-                        <p class="muted" style="margin:.35rem 0 0;color:#b45309">{{ $message }}</p>
+                        <span class="field-error">{{ $message }}</span>
                     @enderror
                 </div>
             </div>
-        </div>
+        </fieldset>
     @endforeach
-</div>
+    </div>
+</section>
 
-<div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
-    <div class="topbar" style="margin-bottom:.75rem">
+<section class="form-section" aria-labelledby="pf-suppliers">
+    <div class="between mb-3">
         <div>
-            <strong>Proveedores y precios de compra</strong>
-            <p class="muted" style="margin:.25rem 0 0">Un producto puede tener varios proveedores, cada uno con su precio de compra. El precio de venta es único.</p>
+            <h2 class="form-section-title mb-1" id="pf-suppliers">Proveedores y precios de compra</h2>
+            <p class="field-hint mt-0">Un producto puede tener varios proveedores, cada uno con su precio de compra. El precio de venta es único.</p>
         </div>
-        <button type="button" class="btn btn-secondary" id="add-supplier-row">Agregar proveedor</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="add-supplier-row">Agregar proveedor</button>
     </div>
 
     <div id="supplier-rows">
@@ -193,20 +199,19 @@
                     <label>Precio compra (USD)</label>
                     <input type="number" min="0" step="0.01" name="suppliers[{{ $index }}][purchase_price]" value="{{ $row['purchase_price'] ?? '' }}">
                 </div>
-                <div class="field" style="display:flex;align-items:flex-end;gap:.75rem;padding-bottom:.4rem">
-                    <label>
+                <div class="field cluster" style="align-self:end">
+                    <label class="check">
                         <input type="radio" name="preferred_supplier_index" value="{{ $index }}" @checked(!empty($row['is_preferred']) || $index === 0)>
                         Preferido
                     </label>
-                    <button type="button" class="btn-link remove-supplier-row" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+                    <button type="button" class="btn btn-sm btn-ghost text-danger remove-supplier-row">Quitar</button>
                 </div>
                 <input type="hidden" name="suppliers[{{ $index }}][is_preferred]" value="{{ !empty($row['is_preferred']) || $index === 0 ? 1 : 0 }}" data-preferred-flag>
             </div>
         @endforeach
     </div>
-</div>
-
-<p class="muted">Todos los precios están en dólares estadounidenses (USD).</p>
+    <p class="field-hint">Todos los precios están en dólares estadounidenses (USD).</p>
+</section>
 
 <template id="supplier-row-template">
     <div class="supplier-row grid-3" data-row>
@@ -223,12 +228,12 @@
             <label>Precio compra (USD)</label>
             <input type="number" min="0" step="0.01" name="suppliers[__INDEX__][purchase_price]" value="">
         </div>
-        <div class="field" style="display:flex;align-items:flex-end;gap:.75rem;padding-bottom:.4rem">
-            <label>
+        <div class="field cluster" style="align-self:end">
+            <label class="check">
                 <input type="radio" name="preferred_supplier_index" value="__INDEX__">
                 Preferido
             </label>
-            <button type="button" class="btn-link remove-supplier-row" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+            <button type="button" class="btn btn-sm btn-ghost text-danger remove-supplier-row">Quitar</button>
         </div>
         <input type="hidden" name="suppliers[__INDEX__][is_preferred]" value="0" data-preferred-flag>
     </div>

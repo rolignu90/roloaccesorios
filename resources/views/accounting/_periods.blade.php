@@ -9,15 +9,17 @@
     $from = $from ?? null;
     $to = $to ?? null;
 @endphp
-<div style="display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.75rem">
-    <strong style="font-size:.9rem;margin-right:.25rem">Período:</strong>
-    @foreach ($presets as $label => [$presetFrom, $presetTo])
-        @php $active = $from && $to && $from->toDateString() === $presetFrom->toDateString() && $to->toDateString() === $presetTo->toDateString(); @endphp
-        <a class="btn {{ $active ? '' : 'btn-secondary' }}" style="padding:.35rem .75rem;font-size:.88rem"
-           title="{{ $presetFrom->format('d/m/Y') }} – {{ $presetTo->format('d/m/Y') }}"
-           href="{{ url()->current().'?'.http_build_query(array_merge($query, ['from' => $presetFrom->toDateString(), 'to' => $presetTo->toDateString()])) }}">{{ $label }}</a>
-    @endforeach
+<div class="cluster mb-3">
+    <span class="eyebrow mb-0">Período</span>
+    <nav class="pill-tabs mb-0" aria-label="Períodos rápidos">
+        @foreach ($presets as $label => [$presetFrom, $presetTo])
+            @php $active = $from && $to && $from->toDateString() === $presetFrom->toDateString() && $to->toDateString() === $presetTo->toDateString(); @endphp
+            <a class="{{ $active ? 'active' : '' }}" @if ($active) aria-current="page" @endif
+               title="{{ $presetFrom->format('d/m/Y') }} – {{ $presetTo->format('d/m/Y') }}"
+               href="{{ url()->current().'?'.http_build_query(array_merge($query, ['from' => $presetFrom->toDateString(), 'to' => $presetTo->toDateString()])) }}">{{ $label }}</a>
+        @endforeach
+    </nav>
     @if ($from || $to)
-        <span class="muted" style="font-size:.85rem">{{ $from?->format('d/m/Y') ?? '…' }} – {{ $to?->format('d/m/Y') ?? 'hoy' }}</span>
+        <span class="muted small tabular">{{ $from?->format('d/m/Y') ?? '…' }} – {{ $to?->format('d/m/Y') ?? 'hoy' }}</span>
     @endif
 </div>

@@ -3,86 +3,108 @@
 @section('title', $customer->name)
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>{{ $customer->name }}</h1>
-        <p class="muted">
-            {{ $customer->code }} · {{ $customer->document_type }}
-            @if ($customer->document_type !== 'N/A' && $customer->document_number)
-                {{ $customer->document_number }}
-            @endif
-        </p>
-    </div>
-    <div class="actions">
+@php
+    $documentText = $customer->document_type
+        .($customer->document_type !== 'N/A' && $customer->document_number ? ' '.$customer->document_number : '');
+    $secondaryPhones = \App\Support\PhoneNumbers::secondary($customer->phone);
+@endphp
+
+<x-page-header :title="$customer->name" :subtitle="$customer->code.' · '.$documentText" :back="route('sales.customers.index')" backLabel="Clientes">
+    <x-slot:actions>
         @if ($customer->returnedSales->isNotEmpty())
-            <span class="badge badge-off">{{ $customer->returnedSales->count() }} devolución(es)</span>
+            <x-badge tone="danger">{{ $customer->returnedSales->count() }} devolución(es)</x-badge>
         @endif
         <a class="btn btn-secondary" href="{{ route('sales.customers.edit', $customer) }}">Editar datos</a>
         <a class="btn" href="{{ route('sales.sales.create', ['customer_id' => $customer->id, 'customer_mode' => 'existing']) }}">Nueva venta</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($customer->returnedSales->isNotEmpty())
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">
-        Este cliente tiene historial de devoluciones. Revisa el riesgo antes de enviar contra entrega.
-    </div>
+    <x-alert tone="danger">Este cliente tiene historial de devoluciones. Revisa el riesgo antes de enviar contra entrega.</x-alert>
 @endif
 
 <div class="grid-2">
-    <div class="card">
-        <p><strong>Email:</strong> {{ $customer->email ?: '—' }}</p>
-        <p><strong>Teléfono:</strong> {{ \App\Support\PhoneNumbers::primary($customer->phone) ?: ($customer->phone ?: '—') }}</p>
-        @if (\App\Support\PhoneNumbers::secondary($customer->phone) !== [])
-            <p><strong>Otro teléfono:</strong> {{ implode(' / ', \App\Support\PhoneNumbers::secondary($customer->phone)) }}</p>
-        @endif
-        <p><strong>Dirección:</strong> {{ $customer->address ?: '—' }}</p>
-        <p><strong>Municipio:</strong> {{ $customer->municipality ?: '—' }}</p>
-        <p><strong>Departamento:</strong> {{ $customer->department ?: '—' }}</p>
-        <p><strong>País:</strong> {{ $customer->country ?: '—' }}</p>
-        <p><strong>Código postal:</strong> {{ $customer->postal_code ?: '—' }}</p>
-        <p><strong>Notas:</strong> {{ $customer->notes ?: '—' }}</p>
-    </div>
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.1rem">Últimas ventas</h2>
-        <ul>
-            @forelse ($customer->sales as $sale)
-                <li>
-                    <a href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a>
-                    — {{ money($sale->total) }}
-                    <span class="badge {{ $sale->statusBadgeClass() }}">{{ $sale->statusLabel() }}</span>
-                    <span class="muted">({{ $sale->sold_at->format('d/m/Y') }})</span>
-                </li>
-            @empty
-                <li class="muted">Sin ventas.</li>
-            @endforelse
-        </ul>
-    </div>
+    <section class="card" aria-labelledby="customer-data-title">
+        <div class="card-header"><h2 id="customer-data-title">Datos del cliente</h2></div>
+        <dl class="dl">
+            <dt>Email</dt>
+            <dd>{{ $customer->email ?: '—' }}</dd>
+            <dt>Teléfono</dt>
+            <dd>{{ \App\Support\PhoneNumbers::primary($customer->phone) ?: ($customer->phone ?: '—') }}</dd>
+            @if ($secondaryPhones !== [])
+                <dt>Otro teléfono</dt>
+                <dd>{{ implode(' / ', $secondaryPhones) }}</dd>
+            @endif
+            <dt>Dirección</dt>
+            <dd>{{ $customer->address ?: '—' }}</dd>
+            <dt>Municipio</dt>
+            <dd>{{ $customer->municipality ?: '—' }}</dd>
+            <dt>Departamento</dt>
+            <dd>{{ $customer->department ?: '—' }}</dd>
+            <dt>País</dt>
+            <dd>{{ $customer->country ?: '—' }}</dd>
+            <dt>Código postal</dt>
+            <dd>{{ $customer->postal_code ?: '—' }}</dd>
+            <dt>Notas</dt>
+            <dd>{{ $customer->notes ?: '—' }}</dd>
+        </dl>
+    </section>
+
+    <section class="card card-flush" aria-labelledby="customer-sales-title">
+        <div class="card-header"><h2 id="customer-sales-title">Últimas ventas</h2></div>
+        <x-table class="table-compact">
+            <thead>
+                <tr>
+                    <th>Venta</th>
+                    <th class="num" title="Productos con IVA + envío cobrado">Total cobrado</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse ($customer->sales as $sale)
+                    <tr>
+                        <td>
+                            <a class="cell-title" href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a>
+                            <span class="cell-sub">{{ $sale->sold_at->format('d/m/Y') }}</span>
+                        </td>
+                        <td class="num"><x-money :value="$sale->total" /></td>
+                        <td><span class="badge {{ $sale->statusBadgeClass() }}">{{ $sale->statusLabel() }}</span></td>
+                    </tr>
+                @empty
+                    <x-empty :colspan="3" title="Sin ventas." />
+                @endforelse
+            </tbody>
+        </x-table>
+    </section>
 </div>
 
 @if ($customer->returnedSales->isNotEmpty())
-    <div class="card" style="margin-top:1rem">
-        <h2 style="margin-top:0;font-size:1.1rem">Devoluciones</h2>
-        <table>
+    <section class="card card-flush mt-4" aria-labelledby="customer-returns-title">
+        <div class="card-header"><h2 id="customer-returns-title">Devoluciones</h2></div>
+        <x-table>
             <thead>
                 <tr>
                     <th>Venta</th>
                     <th>Fecha</th>
-                    <th>Total</th>
-                    <th>Flete</th>
+                    <th class="num" title="Productos con IVA + envío cobrado">Total cobrado</th>
+                    <th class="num" title="Costo del courier por el envío devuelto">Flete</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($customer->returnedSales as $sale)
                     <tr>
-                        <td><a href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a></td>
-                        <td>{{ $sale->sold_at?->format('d/m/Y H:i') }}</td>
-                        <td>{{ money($sale->total) }}</td>
-                        <td>{{ money($sale->carrier_shipping_cost) }}</td>
+                        <td><a class="strong" href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a></td>
+                        <td>
+                            {{ $sale->sold_at?->format('d/m/Y') }}
+                            <span class="cell-sub">{{ $sale->sold_at?->format('H:i') }}</span>
+                        </td>
+                        <td class="num"><x-money :value="$sale->total" /></td>
+                        <td class="num"><x-money :value="$sale->carrier_shipping_cost" /></td>
                     </tr>
                 @endforeach
             </tbody>
-        </table>
-    </div>
+        </x-table>
+    </section>
 @endif
 
 @include('sales.customers._prices', [

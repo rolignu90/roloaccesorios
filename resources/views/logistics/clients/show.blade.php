@@ -3,12 +3,8 @@
 @section('title', $client->name)
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>{{ $client->name }}</h1>
-        <p class="muted">{{ $client->code }} · {{ $client->commissionSummary() }}</p>
-    </div>
-    <div class="actions">
+<x-page-header :title="$client->name" :subtitle="$client->code.' · '.$client->commissionSummary()" :back="route('logistics.clients.index')" back-label="Clientes logísticos">
+    <x-slot:actions>
         @can('logistics.create')
             <a class="btn" href="{{ route('logistics.shipments.create', ['client_id' => $client->id]) }}">Nuevo envío</a>
         @endcan
@@ -18,47 +14,69 @@
         @can('logistics.clients')
             <a class="btn btn-secondary" href="{{ route('logistics.clients.edit', $client) }}">Editar</a>
         @endcan
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-    <div class="card">Teléfono<strong>{{ $client->phone ?: '—' }}</strong></div>
-    <div class="card">Email<strong>{{ $client->email ?: '—' }}</strong></div>
-    <div class="card">Courier<strong>{{ $client->defaultShippingCarrier?->name ?? '—' }}</strong></div>
-    <div class="card">Estado<strong>{{ $client->is_active ? 'Activo' : 'Inactivo' }}</strong></div>
-</div>
+<section class="card mb-4" aria-label="Datos de la empresa">
+    <dl class="dl-stack">
+        <div>
+            <dt>Teléfono</dt>
+            <dd class="tabular">{{ $client->phone ?: '—' }}</dd>
+        </div>
+        <div>
+            <dt>Email</dt>
+            <dd class="truncate" title="{{ $client->email }}">{{ $client->email ?: '—' }}</dd>
+        </div>
+        <div>
+            <dt>Courier por defecto</dt>
+            <dd>{{ $client->defaultShippingCarrier?->name ?? '—' }}</dd>
+        </div>
+        <div>
+            <dt>Estado</dt>
+            <dd><x-badge :tone="$client->is_active ? 'ok' : 'neutral'">{{ $client->is_active ? 'Activo' : 'Inactivo' }}</x-badge></dd>
+        </div>
+        @if ($client->notes)
+            <div class="span-all">
+                <dt>Notas</dt>
+                <dd class="muted">{{ $client->notes }}</dd>
+            </div>
+        @endif
+    </dl>
+</section>
 
-@if ($client->notes)
-    <div class="card" style="margin-bottom:1rem"><p style="margin:0">{{ $client->notes }}</p></div>
-@endif
-
-<div class="card">
-    <h2 style="margin-top:0;font-size:1.05rem">Últimos envíos</h2>
-    <table>
+<div class="card card-flush">
+    <div class="card-header"><h2>Últimos envíos</h2></div>
+    <x-table>
         <thead>
             <tr>
                 <th>Número</th>
                 <th>Fecha</th>
                 <th>Destinatario</th>
-                <th>COD</th>
-                <th>A pagarles</th>
+                <th class="num" title="Monto contra entrega que el courier cobra al destinatario">COD a cobrar</th>
+                <th class="num" title="COD − comisión {{ courier_name() }} − flete − tu comisión">A devolver a la empresa</th>
                 <th>Estado</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($recentShipments as $shipment)
                 <tr>
-                    <td><a href="{{ route('logistics.shipments.show', $shipment) }}">{{ $shipment->number }}</a></td>
-                    <td>{{ optional($shipment->shipped_at)->format('d/m/Y H:i') }}</td>
+                    <td><a class="strong nowrap" href="{{ route('logistics.shipments.show', $shipment) }}">{{ $shipment->number }}</a></td>
+                    <td class="nowrap">
+                        @if ($shipment->shipped_at)
+                            {{ $shipment->shipped_at->format('d/m/Y') }}<span class="cell-sub">{{ $shipment->shipped_at->format('H:i') }}</span>
+                        @else
+                            <span class="muted">—</span>
+                        @endif
+                    </td>
                     <td>{{ $shipment->recipient_name }}</td>
-                    <td>{{ money($shipment->collect_amount) }}</td>
-                    <td>{{ money($shipment->payable_to_client) }}</td>
+                    <td class="num"><x-money :value="$shipment->collect_amount" /></td>
+                    <td class="num strong"><x-money :value="$shipment->payable_to_client" /></td>
                     <td><span class="badge {{ $shipment->statusBadgeClass() }}">{{ $shipment->statusLabel() }}</span></td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="muted">Sin envíos.</td></tr>
+                <x-empty :colspan="6" title="Sin envíos">Esta empresa todavía no tiene envíos registrados.</x-empty>
             @endforelse
         </tbody>
-    </table>
+    </x-table>
 </div>
 @endsection

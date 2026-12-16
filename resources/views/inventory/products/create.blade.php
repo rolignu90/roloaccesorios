@@ -3,21 +3,21 @@
 @section('title', isset($sourceProduct) ? 'Duplicar producto' : 'Nuevo producto')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>{{ isset($sourceProduct) ? 'Duplicar producto' : 'Nuevo producto' }}</h1>
-        @if (isset($sourceProduct))
-            <p class="muted">Basado en {{ $sourceProduct->code }} — {{ $sourceProduct->name }}. El stock no se copia.</p>
-        @endif
-    </div>
-    <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Volver</a>
-</div>
+<x-page-header
+    :title="isset($sourceProduct) ? 'Duplicar producto' : 'Nuevo producto'"
+    :subtitle="isset($sourceProduct) ? 'Basado en '.$sourceProduct->code.' — '.$sourceProduct->name.'. El stock no se copia.' : 'Precios con IVA en USD. El stock se carga después con una entrada de stock.'"
+    :back="route('inventory.products.index')"
+    backLabel="Productos"
+/>
 
 <div class="card">
     <form method="POST" action="{{ route('inventory.products.store') }}">
         @csrf
         @include('inventory.products._form')
-        <button class="btn" type="submit">{{ isset($sourceProduct) ? 'Guardar copia' : 'Guardar' }}</button>
+        <div class="actions">
+            <button class="btn" type="submit">{{ isset($sourceProduct) ? 'Guardar copia' : 'Guardar' }}</button>
+            <a class="btn btn-ghost" href="{{ route('inventory.products.index') }}">Cancelar</a>
+        </div>
     </form>
 </div>
 @endsection

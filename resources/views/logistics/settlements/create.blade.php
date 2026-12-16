@@ -3,27 +3,20 @@
 @section('title', 'Nueva liquidación logística')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Liquidar empresa logística</h1>
-        <p class="muted">Envíos <strong>entregados</strong> (pagan COD) y <strong>devoluciones</strong> (se descuenta el flete) · semanal o mensual</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('logistics.settlements.index') }}">Historial</a>
-</div>
+<x-page-header title="Liquidar empresa logística" :back="route('logistics.settlements.index')" back-label="Historial">
+    <p class="page-header-sub">Envíos <strong>entregados</strong> (pagan COD) y <strong>devoluciones</strong> (se descuenta el flete) · semanal o mensual</p>
+</x-page-header>
 
 @if ($errors->any())
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">
-        {{ $errors->first() }}
-    </div>
+    <x-alert tone="danger">{{ $errors->first() }}</x-alert>
 @endif
 @if ($error)
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">{{ $error }}</div>
+    <x-alert tone="danger">{{ $error }}</x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('logistics.settlements.create') }}" style="flex-wrap:wrap;align-items:end">
-        <div class="field" style="margin:0">
-            <label for="logistics_client_id">Empresa *</label>
+<form class="card filter-card" method="GET" action="{{ route('logistics.settlements.create') }}" aria-label="Calcular liquidación">
+    <div class="filters">
+        <x-field label="Empresa" for="logistics_client_id" :required="true" class="filter-wide">
             <select id="logistics_client_id" name="logistics_client_id" required>
                 <option value="">—</option>
                 @foreach ($clients as $client)
@@ -32,141 +25,169 @@
                     </option>
                 @endforeach
             </select>
-        </div>
-        <div class="field" style="margin:0">
-            <label for="period_type">Período *</label>
-            <select id="period_type" name="period_type" required>
+        </x-field>
+        <x-field label="Período" for="period_type" :required="true">
+            <select id="period_type" name="period_type" required data-no-search>
                 <option value="week" @selected($periodType === 'week')>Semanal</option>
                 <option value="month" @selected($periodType === 'month')>Mensual</option>
                 <option value="custom" @selected($periodType === 'custom')>Personalizado</option>
             </select>
-        </div>
-        <div class="field" style="margin:0" id="anchor-field">
-            <label for="anchor_date">Fecha de referencia</label>
+        </x-field>
+        <x-field label="Fecha de referencia" for="anchor_date" id="anchor-field">
             <input id="anchor_date" type="date" name="anchor_date" value="{{ $anchorDate }}">
-        </div>
-        <div class="field" style="margin:0;display:none" id="from-field">
-            <label for="from">Desde</label>
+        </x-field>
+        {{-- display:none inicial: el script de abajo alterna estos campos con style.display según el período. --}}
+        <x-field label="Desde" for="from" id="from-field" style="display:none">
             <input id="from" type="date" name="from" value="{{ $from }}">
-        </div>
-        <div class="field" style="margin:0;display:none" id="to-field">
-            <label for="to">Hasta</label>
+        </x-field>
+        <x-field label="Hasta" for="to" id="to-field" style="display:none">
             <input id="to" type="date" name="to" value="{{ $to }}">
+        </x-field>
+        <div class="filters-actions">
+            <button class="btn" type="submit">Calcular</button>
         </div>
-        <button class="btn" type="submit">Calcular</button>
-    </form>
-</div>
+    </div>
+</form>
 
 @if ($preview)
-    <div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
-        <div class="card">Empresa<strong>{{ $preview['client']->name }}</strong></div>
-        <div class="card">Período<strong>{{ $preview['period_from']->format('d/m/Y') }} – {{ $preview['period_to']->format('d/m/Y') }}</strong></div>
-        <div class="card">Entregados<strong>{{ $preview['shipments_count'] }}</strong></div>
-        <div class="card">Devoluciones<strong>{{ $preview['returns_count'] }}</strong></div>
-        @if ($preview['amount_due'] < 0)
-            <div class="card">La empresa te debe<strong style="color:#991b1b">{{ money(abs($preview['amount_due'])) }}</strong></div>
+    @php $amountDue = (float) $preview['amount_due']; @endphp
+    <div class="kpis">
+        <x-kpi label="Empresa" :value="$preview['client']->name" />
+        <x-kpi label="Período" :value="$preview['period_from']->format('d/m/Y').' – '.$preview['period_to']->format('d/m/Y')" />
+        <x-kpi label="Entregados" :value="$preview['shipments_count']" />
+        <x-kpi label="Devoluciones" :value="$preview['returns_count']" />
+        @if ($amountDue < 0)
+            <x-kpi label="La empresa te debe" :value="money(abs($amountDue))" tone="danger" />
         @else
-            <div class="card">A pagar<strong style="color:var(--signal)">{{ money($preview['amount_due']) }}</strong></div>
+            <x-kpi label="A pagar a la empresa" :value="money($amountDue)" accent />
         @endif
     </div>
 
-    <div class="card" style="margin-bottom:1rem">
-        <p class="muted" style="margin-top:0">{{ $preview['formula'] }}</p>
-        <p>COD entregados: {{ money($preview['collect_total']) }}</p>
-        <p>− Comisión {{ courier_name() }}: {{ money($preview['carrier_commission_total']) }}</p>
-        <p>− Flete entregados: {{ money($preview['delivered_shipping_total']) }}</p>
-        <p>− Tu comisión: {{ money($preview['service_commission_total']) }}</p>
-        <p>= Entregados: {{ money($preview['delivered_due']) }}</p>
-        <p>− Flete perdido en devoluciones ({{ $preview['returns_count'] }}): {{ money($preview['return_shipping_total']) }}</p>
-        <p><strong>= {{ $preview['amount_due'] < 0 ? 'La empresa te debe '.money(abs($preview['amount_due'])) : 'A pagar '.money($preview['amount_due']) }}</strong></p>
-    </div>
-
-    @if ($preview['shipments']->isNotEmpty())
-        <div class="card" style="margin-bottom:1rem">
-            <h2 style="margin-top:0;font-size:1.05rem">Envíos entregados</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Número</th>
-                        <th>Destinatario</th>
-                        <th>COD</th>
-                        <th>{{ courier_name() }}</th>
-                        <th>Flete</th>
-                        <th>Comisión</th>
-                        <th>A pagar</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($preview['shipments'] as $shipment)
-                        <tr>
-                            <td>{{ $shipment->number }}</td>
-                            <td>{{ $shipment->recipient_name }}</td>
-                            <td>{{ money($shipment->collect_amount) }}</td>
-                            <td>{{ money($shipment->carrier_commission_amount) }}</td>
-                            <td>{{ money($shipment->carrier_shipping_cost) }}</td>
-                            <td>{{ money($shipment->service_commission) }}</td>
-                            <td>{{ money($shipment->payable_to_client) }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-
-    @if ($preview['returns']->isNotEmpty())
-        <div class="card" style="margin-bottom:1rem">
-            <h2 style="margin-top:0;font-size:1.05rem">Devoluciones (no pagan COD · se descuenta el flete)</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Número</th>
-                        <th>Destinatario</th>
-                        <th>COD original</th>
-                        <th>Flete perdido</th>
-                        <th>A pagar</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($preview['returns'] as $shipment)
-                        <tr>
-                            <td>{{ $shipment->number }}</td>
-                            <td>{{ $shipment->recipient_name }}</td>
-                            <td class="muted">{{ money($shipment->collect_amount) }}</td>
-                            <td>{{ money($shipment->carrier_shipping_cost) }}</td>
-                            <td style="color:#991b1b">−{{ money($shipment->carrier_shipping_cost) }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-
-    <div class="card">
-        <form method="POST" action="{{ route('logistics.settlements.store') }}">
-            @csrf
-            <input type="hidden" name="logistics_client_id" value="{{ $preview['client']->id }}">
-            <input type="hidden" name="period_type" value="{{ $preview['period_type'] }}">
-            <input type="hidden" name="period_from" value="{{ $preview['period_from']->toDateString() }}">
-            <input type="hidden" name="period_to" value="{{ $preview['period_to']->toDateString() }}">
-
-            <div class="grid-2">
-                <div class="field">
-                    <label for="paid_at">Fecha de pago</label>
-                    <input id="paid_at" type="datetime-local" name="paid_at" value="{{ old('paid_at', now()->format('Y-m-d\\TH:i')) }}">
+    <div class="grid-main-side mb-4">
+        <div class="stack">
+            @if ($preview['shipments']->isNotEmpty())
+                <div class="card card-flush">
+                    <div class="card-header"><h2>Envíos entregados</h2></div>
+                    <x-table class="table-compact">
+                        <thead>
+                            <tr>
+                                <th>Número</th>
+                                <th>Destinatario</th>
+                                <th class="num">COD</th>
+                                <th class="num">Comisión {{ courier_name() }}</th>
+                                <th class="num">Flete</th>
+                                <th class="num">Tu comisión</th>
+                                <th class="num" title="COD − comisión − flete − tu comisión">A pagar</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($preview['shipments'] as $shipment)
+                                <tr>
+                                    <td class="strong nowrap">{{ $shipment->number }}</td>
+                                    <td>{{ $shipment->recipient_name }}</td>
+                                    <td class="num"><x-money :value="$shipment->collect_amount" /></td>
+                                    <td class="num"><x-money :value="$shipment->carrier_commission_amount" /></td>
+                                    <td class="num"><x-money :value="$shipment->carrier_shipping_cost" /></td>
+                                    <td class="num"><x-money :value="$shipment->service_commission" /></td>
+                                    <td class="num strong"><x-money :value="$shipment->payable_to_client" /></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="2">Total entregados</td>
+                                <td class="num"><x-money :value="$preview['collect_total']" /></td>
+                                <td class="num"><x-money :value="$preview['carrier_commission_total']" /></td>
+                                <td class="num"><x-money :value="$preview['delivered_shipping_total']" /></td>
+                                <td class="num"><x-money :value="$preview['service_commission_total']" /></td>
+                                <td class="num"><x-money :value="$preview['delivered_due']" /></td>
+                            </tr>
+                        </tfoot>
+                    </x-table>
                 </div>
-                <div class="field">
-                    <label for="payment_method">Método</label>
-                    <input id="payment_method" type="text" name="payment_method" value="{{ old('payment_method') }}" placeholder="Transferencia, efectivo…">
+            @endif
+
+            @if ($preview['returns']->isNotEmpty())
+                <div class="card card-flush">
+                    <div class="card-header">
+                        <h2>Devoluciones</h2>
+                        <span class="muted">No pagan COD · se descuenta el flete</span>
+                    </div>
+                    <x-table class="table-compact">
+                        <thead>
+                            <tr>
+                                <th>Número</th>
+                                <th>Destinatario</th>
+                                <th class="num">COD original</th>
+                                <th class="num">Flete perdido</th>
+                                <th class="num">A pagar</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($preview['returns'] as $shipment)
+                                <tr>
+                                    <td class="strong nowrap">{{ $shipment->number }}</td>
+                                    <td>{{ $shipment->recipient_name }}</td>
+                                    <td class="num"><x-money :value="$shipment->collect_amount" muted /></td>
+                                    <td class="num"><x-money :value="$shipment->carrier_shipping_cost" /></td>
+                                    <td class="num strong"><x-money :value="-1 * (float) $shipment->carrier_shipping_cost" /></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="3">Total devoluciones</td>
+                                <td class="num"><x-money :value="$preview['return_shipping_total']" /></td>
+                                <td class="num"><x-money :value="-1 * (float) $preview['return_shipping_total']" /></td>
+                            </tr>
+                        </tfoot>
+                    </x-table>
                 </div>
-            </div>
-            <div class="field">
-                <label for="notes">Notas</label>
-                <textarea id="notes" name="notes">{{ old('notes') }}</textarea>
-            </div>
-            <button class="btn" type="submit" @disabled($preview['shipments_count'] === 0 && $preview['returns_count'] === 0)>
-                Confirmar liquidación · {{ $preview['amount_due'] < 0 ? 'te deben '.money(abs($preview['amount_due'])) : money($preview['amount_due']) }}
-            </button>
-        </form>
+            @endif
+        </div>
+
+        <div class="stack sticky-side">
+            <section class="card" aria-labelledby="settlement-summary-heading">
+                <div class="card-header"><h2 id="settlement-summary-heading">Resumen</h2></div>
+                <p class="muted small mt-0">{{ $preview['formula'] }}</p>
+                <dl class="summary">
+                    <div><dt>COD entregados</dt><dd>{{ money($preview['collect_total']) }}</dd></div>
+                    <div><dt>− Comisión {{ courier_name() }}</dt><dd>{{ money($preview['carrier_commission_total']) }}</dd></div>
+                    <div><dt>− Flete entregados</dt><dd>{{ money($preview['delivered_shipping_total']) }}</dd></div>
+                    <div><dt>− Tu comisión</dt><dd>{{ money($preview['service_commission_total']) }}</dd></div>
+                    <div><dt>= Entregados</dt><dd>{{ money($preview['delivered_due']) }}</dd></div>
+                    <div><dt>− Flete perdido en devoluciones ({{ $preview['returns_count'] }})</dt><dd>{{ money($preview['return_shipping_total']) }}</dd></div>
+                    <div class="summary-total">
+                        <dt>= {{ $amountDue < 0 ? 'La empresa te debe' : 'A pagar' }}</dt>
+                        <dd @class(['text-danger' => $amountDue < 0])>{{ money(abs($amountDue)) }}</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <section class="card" aria-labelledby="settlement-confirm-heading">
+                <div class="card-header"><h2 id="settlement-confirm-heading">Registrar pago</h2></div>
+                <form method="POST" action="{{ route('logistics.settlements.store') }}">
+                    @csrf
+                    <input type="hidden" name="logistics_client_id" value="{{ $preview['client']->id }}">
+                    <input type="hidden" name="period_type" value="{{ $preview['period_type'] }}">
+                    <input type="hidden" name="period_from" value="{{ $preview['period_from']->toDateString() }}">
+                    <input type="hidden" name="period_to" value="{{ $preview['period_to']->toDateString() }}">
+
+                    <x-field label="Fecha de pago" for="paid_at">
+                        <input id="paid_at" type="datetime-local" name="paid_at" value="{{ old('paid_at', now()->format('Y-m-d\\TH:i')) }}">
+                    </x-field>
+                    <x-field label="Método de pago" for="payment_method">
+                        <input id="payment_method" type="text" name="payment_method" value="{{ old('payment_method') }}" placeholder="Transferencia, efectivo…">
+                    </x-field>
+                    <x-field label="Notas" for="notes">
+                        <textarea id="notes" name="notes">{{ old('notes') }}</textarea>
+                    </x-field>
+                    <button class="btn w-full" type="submit" @disabled($preview['shipments_count'] === 0 && $preview['returns_count'] === 0)>
+                        Confirmar liquidación · {{ $preview['amount_due'] < 0 ? 'te deben '.money(abs($preview['amount_due'])) : money($preview['amount_due']) }}
+                    </button>
+                </form>
+            </section>
+        </div>
     </div>
 @endif
 

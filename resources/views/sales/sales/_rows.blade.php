@@ -48,16 +48,15 @@
             @endif
         </td>
         <td>
-            <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">
-                <a href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a>
+            <div class="cluster">
+                <a class="strong nowrap" href="{{ route('sales.sales.show', $sale) }}">{{ $sale->number }}</a>
                 @if ($sale->channel && $sale->channel !== \App\Models\Sale::CHANNEL_CRM)
-                    <span class="badge {{ $sale->isStoreSale() ? 'badge-ok' : 'badge-warn' }}">{{ $sale->channelLabel() }}</span>
+                    <span class="badge badge-plain {{ $sale->isStoreSale() ? 'badge-dark' : 'badge-accent' }}">{{ $sale->channelLabel() }}</span>
                 @endif
                 @if ($itemCount > 0)
                     <button
                         type="button"
-                        class="btn btn-secondary"
-                        style="padding:.15rem .45rem;font-size:.75rem;line-height:1.2"
+                        class="toggle-chip"
                         data-sale-items-toggle
                         data-target="{{ $accordionId }}"
                         aria-expanded="false"
@@ -73,43 +72,46 @@
                 @endif
             </div>
             @if ($itemCount > 0)
-                <div class="muted" style="margin-top:.25rem;font-size:.75rem;max-width:16rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ $items->map(fn ($i) => ($i->product?->code ?? '?').' ×'.$i->quantity)->implode(', ') }}">
+                <div class="cell-sub truncate" style="max-width:16rem" title="{{ $items->map(fn ($i) => ($i->product?->code ?? '?').' ×'.$i->quantity)->implode(', ') }}">
                     {{ $items->take(2)->map(fn ($i) => ($i->product?->code ?? '—').'×'.$i->quantity)->implode(' · ') }}{{ $itemCount > 2 ? '…' : '' }}
                 </div>
             @endif
         </td>
-        <td>{{ $sale->sold_at->format('d/m/Y H:i') }}</td>
-        <td>{{ $sale->customer?->name }}</td>
+        <td class="nowrap">{{ $sale->sold_at->format('d/m/Y') }}<span class="cell-sub">{{ $sale->sold_at->format('H:i') }}</span></td>
+        <td>
+            <span class="cell-title">{{ $sale->customer?->name ?: '—' }}</span>
+            @if ($sale->customer?->phone)
+                <span class="cell-sub tabular">{{ $sale->customer->phone }}</span>
+            @endif
+        </td>
         <td>{{ $sale->seller?->name ?? '—' }}</td>
         <td>
             @if (! $sale->has_shipping)
-                <span class="badge badge-off">Sin envío</span>
-            @elseif ((float) $sale->shipping_amount > 0)
-                <span class="badge badge-ok">Envío cobrado</span>
-                <div class="muted" style="margin-top:.2rem">{{ money($sale->shipping_amount) }}</div>
+                <span class="muted">Retiro</span>
             @else
-                <span class="badge badge-warn">Envío gratis</span>
-                <div class="muted" style="margin-top:.2rem">Absorbido</div>
-            @endif
-            @if ($sale->has_shipping && $sale->shippingCarrier)
-                <div class="muted" style="margin-top:.2rem;font-size:.75rem">{{ $sale->shippingCarrier->name }}</div>
-            @endif
-            @if ($sale->has_shipping && $sale->tnt_delivery_type)
-                <div class="muted" style="margin-top:.15rem;font-size:.75rem">{{ \App\Support\TntAgencies::TYPE_LABELS[$sale->tnt_delivery_type] ?? $sale->tnt_delivery_type }}</div>
+                <span class="cell-title nowrap">{{ $sale->shippingCarrier?->name ?? 'Envío' }}</span>
+                <span class="cell-sub">
+                    @if ((float) $sale->shipping_amount > 0)
+                        Cobrado <span class="tabular">{{ money($sale->shipping_amount) }}</span>
+                    @else
+                        Gratis (absorbido)
+                    @endif
+                    @if ($sale->tnt_delivery_type)
+                        · {{ \App\Support\TntAgencies::TYPE_LABELS[$sale->tnt_delivery_type] ?? $sale->tnt_delivery_type }}
+                    @endif
+                </span>
             @endif
         </td>
-        <td><strong>{{ money($sale->total) }}</strong></td>
+        <td class="num strong"><x-money :value="$sale->total" /></td>
         @if ($canSeeProfit)
-            <td @style(['color: var(--danger)' => $sale->realMarginWithVat() < 0])>{{ money($sale->realMarginWithVat()) }}</td>
+            <td class="num"><x-money :value="$sale->realMarginWithVat()" /></td>
         @endif
         <td data-status-cell>
             <span class="badge {{ $sale->statusBadgeClass() }}">
                 {{ $sale->statusLabel() }}
             </span>
             @if ($sale->isStuckInTransit())
-                <div class="muted" style="margin-top:.2rem;font-size:.75rem;color:#991b1b">
-                    Atascada ≥7 días
-                </div>
+                <span class="cell-sub text-danger">Atascada ≥ 7 días</span>
             @endif
         </td>
         <td>
@@ -118,26 +120,18 @@
                     {{ $sale->sistrackStatusLabel() }}
                 </span>
                 @if ($sale->courier_provider === 'tnt' && $sale->courier_tracking_code)
-                    <div style="margin-top:.2rem;font-size:.78rem" title="Tracking para el cliente"><strong>{{ $sale->courier_tracking_code }}</strong></div>
+                    <span class="cell-sub strong tabular" title="Guía para el cliente">{{ $sale->courier_tracking_code }}</span>
                 @endif
                 @if ($tntLabel && auth()->user()->can('sales.export'))
-                    <div style="margin-top:.2rem;font-size:.75rem">
-                        <a href="{{ route('sales.sales.courier-label.one', $sale) }}" target="_blank" rel="noopener">Etiqueta</a>
-                    </div>
+                    <span class="cell-sub"><a href="{{ route('sales.sales.courier-label.one', $sale) }}" target="_blank" rel="noopener">Etiqueta</a></span>
                 @endif
                 @if ($sale->sistrack_shipping_status)
-                    <div class="muted" style="margin-top:.2rem;font-size:.75rem">
-                        {{ $sale->sistrack_shipping_status }}
-                    </div>
+                    <span class="cell-sub">{{ $sale->sistrack_shipping_status }}</span>
                 @endif
                 @if ($sale->sistrack_status_synced_at)
-                    <div class="muted" style="margin-top:.2rem;font-size:.75rem">
-                        Sync {{ $sale->sistrack_status_synced_at->format('d/m H:i') }}
-                    </div>
+                    <span class="cell-sub">Sync {{ $sale->sistrack_status_synced_at->format('d/m/Y H:i') }}</span>
                 @elseif ($sale->sistrack_last_attempt_at)
-                    <div class="muted" style="margin-top:.2rem;font-size:.75rem">
-                        {{ $sale->sistrack_last_attempt_at->format('d/m H:i') }}
-                    </div>
+                    <span class="cell-sub">Intento {{ $sale->sistrack_last_attempt_at->format('d/m/Y H:i') }}</span>
                 @endif
             @else
                 <span class="muted">—</span>
@@ -145,40 +139,35 @@
         </td>
     </tr>
     @if ($itemCount > 0)
-        <tr id="{{ $accordionId }}" data-sale-items-panel="{{ $sale->id }}" hidden>
-            <td colspan="{{ $tableColumns }}" style="background:#f9fafb;padding:.65rem 1rem 1rem">
-                <div style="display:grid;gap:.75rem;grid-template-columns:minmax(220px,1fr) minmax(280px,2fr)">
-                    <div style="background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:.75rem">
-                        <div style="font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem">Entrega / cliente</div>
-                        <div><strong>{{ $sale->customer?->name ?: '—' }}</strong></div>
-                        <div class="muted" style="margin-top:.25rem">Tel: {{ $sale->customer?->phone ?: '—' }}</div>
-                        <div style="margin-top:.45rem;line-height:1.4">
-                            {{ $sale->customer?->address ?: '—' }}
-                        </div>
-                        <div class="muted" style="margin-top:.25rem;font-size:.85rem">
-                            {{ collect([$sale->customer?->municipality, $sale->customer?->department])->filter()->implode(' · ') ?: 'Sin municipio/departamento' }}
+        <tr id="{{ $accordionId }}" class="row-detail" data-sale-items-panel="{{ $sale->id }}" hidden>
+            <td colspan="{{ $tableColumns }}">
+                <div class="detail-grid">
+                    <div class="detail-box">
+                        <span class="eyebrow">Entrega · datos actuales del cliente</span>
+                        <div class="strong">{{ $sale->customer?->name ?: '—' }}</div>
+                        <div class="muted mt-1 tabular">Tel. {{ $sale->customer?->phone ?: '—' }}</div>
+                        <div class="mt-2">{{ $sale->customer?->address ?: '—' }}</div>
+                        <div class="muted small mt-1">
+                            {{ collect([$sale->customer?->municipality, $sale->customer?->department])->filter()->implode(' · ') ?: 'Sin municipio ni departamento' }}
                         </div>
                     </div>
-                    <div>
-                        <div style="font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:.45rem">
-                            Productos de {{ $sale->number }}
-                        </div>
-                        <table style="margin:0;background:#fff">
+                    <div class="detail-box p-0">
+                        <table class="table-compact">
                             <thead>
                                 <tr>
                                     <th>Producto</th>
                                     <th>Combo</th>
-                                    <th style="text-align:right">Cant.</th>
-                                    <th style="text-align:right">P. unit.</th>
-                                    <th style="text-align:right">Total línea</th>
+                                    <th class="num">Cant.</th>
+                                    <th class="num">P. unit. c/IVA</th>
+                                    <th class="num">Total línea</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach ($items as $item)
                                     <tr>
                                         <td>
-                                            <strong>{{ $item->product?->code ?? '—' }}</strong>
-                                            <div class="muted" style="font-size:.85rem">{{ $item->product?->name ?? 'Producto eliminado' }}</div>
+                                            <span class="cell-title">{{ $item->product?->code ?? '—' }}</span>
+                                            <span class="cell-sub">{{ $item->product?->name ?? 'Producto eliminado' }}</span>
                                         </td>
                                         <td>
                                             @if ($item->combo)
@@ -187,9 +176,9 @@
                                                 <span class="muted">—</span>
                                             @endif
                                         </td>
-                                        <td style="text-align:right">{{ (int) $item->quantity }}</td>
-                                        <td style="text-align:right">{{ money(price_with_vat((float) $item->unit_price_without_vat)) }}</td>
-                                        <td style="text-align:right"><strong>{{ money($item->line_total) }}</strong></td>
+                                        <td class="num">{{ (int) $item->quantity }}</td>
+                                        <td class="num">{{ money(price_with_vat((float) $item->unit_price_without_vat)) }}</td>
+                                        <td class="num strong">{{ money($item->line_total) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -201,6 +190,6 @@
     @endif
 @empty
     @unless ($omitEmpty ?? false)
-        <tr data-empty-row><td colspan="{{ $tableColumns }}" class="muted">Sin ventas registradas.</td></tr>
+        <tr data-empty-row><td colspan="{{ $tableColumns }}" class="empty"><strong>Sin ventas</strong>Prueba con otros filtros o crea una venta nueva.</td></tr>
     @endunless
 @endforelse

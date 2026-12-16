@@ -3,24 +3,26 @@
 @section('title', 'Editar cliente')
 
 @section('content')
-<div class="topbar">
-    <h1>Editar cliente</h1>
-    <div class="actions">
+<x-page-header title="Editar cliente" :subtitle="$customer->code.' · '.$customer->name" :back="route('sales.customers.index')" backLabel="Clientes">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('sales.customers.show', $customer) }}">Ver ficha</a>
-        <a class="btn btn-secondary" href="{{ route('sales.customers.index') }}">Volver</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
+
 <div class="card">
     <form method="POST" action="{{ route('sales.customers.update', $customer) }}">
         @csrf
         @method('PUT')
         @include('sales.customers._form', ['customer' => $customer, 'codeReadonly' => true])
-        <button class="btn" type="submit">Actualizar datos</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('sales.customers.show', $customer) }}">Cancelar</a>
+            <button class="btn" type="submit">Actualizar datos</button>
+        </div>
     </form>
-    <form method="POST" action="{{ route('sales.customers.destroy', $customer) }}" style="margin-top:1rem" onsubmit="return confirm('¿Eliminar cliente?')">
+    <form class="mt-4 text-right" method="POST" action="{{ route('sales.customers.destroy', $customer) }}" onsubmit="return confirm('¿Eliminar cliente?')">
         @csrf
         @method('DELETE')
-        <button class="btn btn-danger" type="submit">Eliminar</button>
+        <button class="btn btn-danger-outline btn-sm" type="submit">Eliminar</button>
     </form>
 </div>
 

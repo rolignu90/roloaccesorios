@@ -11,43 +11,45 @@
     ]);
 @endphp
 
-<div class="topbar">
-    <div>
-        <h1>Promociones por canal</h1>
-        <p class="muted">1) Selecciona productos · 2) Activa, desactiva o edita HUB / envíos / web en lote · montos c/IVA</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Promociones por canal" subtitle="1) Selecciona productos · 2) Activa, desactiva o edita HUB / envíos / web en lote. Montos c/IVA." :back="route('inventory.products.index')" backLabel="Productos">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('inventory.products.bulk-prices') }}">Precios masivos</a>
-        <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Productos</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
 @if ($errors->any())
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">
-        {{ $errors->first() }}
-    </div>
+    <x-alert tone="danger">{{ $errors->first() }}</x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('inventory.products.bulk-promos') }}" style="align-items:center;flex-wrap:wrap">
-        <input type="text" name="q" value="{{ request('q') }}" placeholder="Buscar por código o nombre" style="flex:1;min-width:12rem">
-        <select id="channel" name="channel" data-no-search style="width:auto;min-width:11rem;flex:0 0 auto">
+<form class="card filter-card filters" method="GET" action="{{ route('inventory.products.bulk-promos') }}" role="search" aria-label="Filtrar productos">
+    <x-field label="Buscar" for="f-q" class="filter-wide">
+        <input id="f-q" type="search" name="q" value="{{ request('q') }}" placeholder="Código o nombre">
+    </x-field>
+    <x-field label="Mostrar" for="channel">
+        <select id="channel" name="channel" data-no-search>
             <option value="any" @selected($channel === 'any')>Con alguna promo</option>
             @foreach ($channelLabels as $key => $label)
                 <option value="{{ $key }}" @selected($channel === $key)>Solo {{ $label }}</option>
             @endforeach
             <option value="all" @selected($channel === 'all')>Todos los productos</option>
         </select>
-        <select name="show_inactive" data-no-search style="width:auto;min-width:9rem;flex:0 0 auto">
+    </x-field>
+    <x-field label="Estado" for="f-show-inactive">
+        <select id="f-show-inactive" name="show_inactive" data-no-search>
             <option value="0" @selected(! request()->boolean('show_inactive'))>Solo activos</option>
             <option value="1" @selected(request()->boolean('show_inactive'))>Incluir inactivos</option>
         </select>
+    </x-field>
+    <div class="filters-actions">
         <button class="btn" type="submit">Filtrar</button>
-    </form>
-</div>
+        @if (! empty($filterQuery))
+            <a class="btn btn-ghost" href="{{ route('inventory.products.bulk-promos') }}">Limpiar</a>
+        @endif
+    </div>
+</form>
 
 @if ($products->isEmpty())
-    <div class="card"><p class="muted" style="margin:0">No hay productos con esos filtros.</p></div>
+    <div class="card"><x-empty title="Sin productos">No hay productos con esos filtros.</x-empty></div>
 @else
     <form method="POST" action="{{ route('inventory.products.bulk-promos.apply') }}" id="bulk-apply-form">
         @csrf
@@ -56,38 +58,36 @@
         @endforeach
         <div id="selected-ids"></div>
 
-        <div class="card" id="bulk-panel" hidden style="margin-bottom:1rem;border-color:var(--signal,#e85d04)">
-            <div class="topbar" style="margin-bottom:.85rem">
+        <section class="card card-flush mb-4" id="bulk-panel" hidden aria-labelledby="bulk-panel-title">
+            <div class="card-header">
                 <div>
-                    <strong>Acción masiva · <span id="selected-count">0</span> seleccionado(s)</strong>
-                    <p class="muted" style="margin:.25rem 0 0">Por canal: deja “No cambiar”, desactiva, o activa/edita con tipo y valor.</p>
+                    <h2 id="bulk-panel-title">Acción masiva · <span id="selected-count">0</span> seleccionado(s)</h2>
+                    <span class="muted">Por canal: deja “No cambiar”, desactiva, o activa/edita con tipo y valor.</span>
                 </div>
                 <div class="actions">
                     <button class="btn" type="submit" id="apply-btn">Aplicar a seleccionados</button>
                 </div>
             </div>
 
-            <div style="display:grid;gap:.75rem">
+            <div class="card-body grid-3">
                 @foreach ($channelLabels as $channelKey => $label)
-                    <div class="card" style="margin:0;padding:.85rem;background:#f9fafb" data-bulk-channel="{{ $channelKey }}">
-                        <div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:end">
-                            <div style="min-width:8rem;flex:0 0 auto">
-                                <strong>{{ $label }}</strong>
-                            </div>
-                            <div class="field" style="margin:0;min-width:10rem;flex:1 1 10rem">
-                                <label for="action-{{ $channelKey }}">Acción</label>
-                                <select
-                                    id="action-{{ $channelKey }}"
-                                    name="channels[{{ $channelKey }}][action]"
-                                    data-bulk-action
-                                    data-no-search
-                                >
-                                    <option value="keep" selected>No cambiar</option>
-                                    <option value="off">Desactivar</option>
-                                    <option value="on">Activar / editar</option>
-                                </select>
-                            </div>
-                            <div class="field" style="margin:0;min-width:9rem;flex:1 1 9rem" data-bulk-fields>
+                    <fieldset class="m-0" data-bulk-channel="{{ $channelKey }}">
+                        <legend>{{ $label }}</legend>
+                        <div class="field">
+                            <label for="action-{{ $channelKey }}">Acción</label>
+                            <select
+                                id="action-{{ $channelKey }}"
+                                name="channels[{{ $channelKey }}][action]"
+                                data-bulk-action
+                                data-no-search
+                            >
+                                <option value="keep" selected>No cambiar</option>
+                                <option value="off">Desactivar</option>
+                                <option value="on">Activar / editar</option>
+                            </select>
+                        </div>
+                        <div class="grid-2">
+                            <div class="field mb-0" data-bulk-fields>
                                 <label for="type-{{ $channelKey }}">Tipo</label>
                                 <select
                                     id="type-{{ $channelKey }}"
@@ -100,7 +100,7 @@
                                     <option value="percent">% descuento</option>
                                 </select>
                             </div>
-                            <div class="field" style="margin:0;min-width:8rem;flex:1 1 8rem" data-bulk-fields>
+                            <div class="field mb-0" data-bulk-fields>
                                 <label for="value-{{ $channelKey }}">Valor</label>
                                 <input
                                     id="value-{{ $channelKey }}"
@@ -114,76 +114,69 @@
                                 >
                             </div>
                         </div>
-                    </div>
+                    </fieldset>
                 @endforeach
             </div>
-        </div>
+        </section>
 
-        <div class="card">
-            <div class="topbar" style="margin-bottom:.75rem">
+        <section class="card card-flush" aria-labelledby="bulk-list-title">
+            <div class="card-header">
                 <div>
-                    <strong>{{ $products->count() }} producto{{ $products->count() === 1 ? '' : 's' }}</strong>
-                    <p class="muted" style="margin:.25rem 0 0">Marca los que quieras tocar. El resumen muestra la promo actual por canal.</p>
+                    <h2 id="bulk-list-title">{{ $products->count() }} producto{{ $products->count() === 1 ? '' : 's' }}</h2>
+                    <span class="muted">Marca los que quieras tocar. Cada canal muestra su promo actual y el precio final c/IVA.</span>
                 </div>
-                <label style="display:flex;align-items:center;gap:.4rem;margin:0;white-space:nowrap;font-weight:500">
-                    <input type="checkbox" id="select-all" style="width:auto;min-width:0">
+                <label class="check small">
+                    <input type="checkbox" id="select-all">
                     Seleccionar todos
                 </label>
             </div>
 
-            <div style="overflow:auto">
-                <table>
-                    <thead>
+            <x-table class="table-compact">
+                <thead>
+                    <tr>
+                        <th><span class="sr-only">Seleccionar</span></th>
+                        <th>Producto</th>
+                        <th class="num" title="Precio de venta normal, con IVA">Venta c/IVA</th>
+                        @foreach ($channelLabels as $label)
+                            <th>{{ $label }}</th>
+                        @endforeach
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($products as $product)
                         <tr>
-                            <th style="width:2.5rem"></th>
-                            <th>Producto</th>
-                            <th>Venta c/IVA</th>
-                            @foreach ($channelLabels as $label)
-                                <th>{{ $label }}</th>
+                            <td>
+                                <input
+                                    type="checkbox"
+                                    class="row-pick"
+                                    value="{{ $product->id }}"
+                                    aria-label="Seleccionar {{ $product->code }}"
+                                >
+                            </td>
+                            <td>
+                                <span class="cell-title">{{ $product->code }}</span>
+                                <a class="cell-sub" href="{{ route('inventory.products.edit', $product) }}">{{ $product->name }}</a>
+                                @unless ($product->is_active)
+                                    <x-badge tone="neutral">Inactivo</x-badge>
+                                @endunless
+                            </td>
+                            <td class="num"><x-money :value="$product->salePriceWithVat()" /></td>
+                            @foreach ($channelLabels as $channelKey => $label)
+                                @php $promo = $product->promoFor($channelKey); @endphp
+                                <td>
+                                    @if ($promo)
+                                        <x-badge tone="accent">{{ $product->promoBadgeLabel($channelKey) }}</x-badge>
+                                        <span class="cell-sub tabular">{{ money($product->effectiveSalePriceWithVat($channelKey)) }}</span>
+                                    @else
+                                        <span class="faint">Sin promo</span>
+                                    @endif
+                                </td>
                             @endforeach
                         </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($products as $product)
-                            <tr>
-                                <td>
-                                    <input
-                                        type="checkbox"
-                                        class="row-pick"
-                                        value="{{ $product->id }}"
-                                        aria-label="Seleccionar {{ $product->code }}"
-                                        style="width:auto;min-width:0"
-                                    >
-                                </td>
-                                <td>
-                                    <strong>{{ $product->code }}</strong>
-                                    <div>
-                                        <a href="{{ route('inventory.products.edit', $product) }}">{{ $product->name }}</a>
-                                    </div>
-                                    @unless ($product->is_active)
-                                        <span class="badge badge-off">Inactivo</span>
-                                    @endunless
-                                </td>
-                                <td>{{ money($product->salePriceWithVat()) }}</td>
-                                @foreach ($channelLabels as $channelKey => $label)
-                                    @php $promo = $product->promoFor($channelKey); @endphp
-                                    <td>
-                                        @if ($promo)
-                                            <span class="badge badge-warn">{{ $product->promoBadgeLabel($channelKey) }}</span>
-                                            <div class="muted" style="font-size:.8rem;margin-top:.2rem">
-                                                {{ money($product->effectiveSalePriceWithVat($channelKey)) }}
-                                            </div>
-                                        @else
-                                            <span class="muted">Sin promo</span>
-                                        @endif
-                                    </td>
-                                @endforeach
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
+                    @endforeach
+                </tbody>
+            </x-table>
+        </section>
     </form>
 @endif
 

@@ -3,77 +3,92 @@
 @section('title', 'Proveedor '.$supplier->name)
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>{{ $supplier->code }} — {{ $supplier->name }}</h1>
-        <p class="muted">Detalle de lotes y pagos</p>
-    </div>
-    <div class="actions">
+<x-page-header :title="$supplier->code.' — '.$supplier->name" subtitle="Detalle de lotes y pagos" :back="route('inventory.payables.index')" backLabel="Cuentas por pagar">
+    <x-slot:actions>
+        <a class="btn btn-secondary" href="{{ route('inventory.payables.index') }}">Volver</a>
         @if ($balance > 0.009)
-            <form method="POST" action="{{ route('inventory.payables.pay-full', $supplier) }}" style="display:inline"
+            <a class="btn btn-secondary" href="{{ route('inventory.payables.create', ['supplier_id' => $supplier->id]) }}">Pago parcial</a>
+            <form method="POST" action="{{ route('inventory.payables.pay-full', $supplier) }}"
                   onsubmit="return confirm('¿Pagar completo {{ money($balance) }} a {{ $supplier->name }}?')">
                 @csrf
                 <button class="btn" type="submit">Pagar completo ({{ money($balance) }})</button>
             </form>
-            <a class="btn btn-secondary" href="{{ route('inventory.payables.create', ['supplier_id' => $supplier->id]) }}">Pago parcial</a>
         @endif
-        <a class="btn btn-secondary" href="{{ route('inventory.payables.index') }}">Volver</a>
+    </x-slot:actions>
+</x-page-header>
+
+<div class="kpis">
+    <x-kpi label="Comprado" :value="money($purchased)" hint="Costo de compra de los lotes" />
+    <x-kpi label="Pagado" :value="money($paid)" hint="Pagos aplicados a los lotes" tone="ok" />
+    <x-kpi label="Adeudado" :value="money($balance)" hint="Comprado − pagado" :tone="$balance > 0.009 ? 'warn' : null" accent />
+</div>
+
+<section class="card card-flush mb-4" aria-labelledby="lots-title">
+    <div class="card-header">
+        <h2 id="lots-title">Lotes / compras</h2>
+        <span class="muted">{{ $lots->count() }} lote(s)</span>
     </div>
-</div>
-
-<div class="meta" style="margin-bottom:1rem">
-    <div class="card">Comprado<strong>{{ money($purchased) }}</strong></div>
-    <div class="card">Pagado<strong>{{ money($paid) }}</strong></div>
-    <div class="card">Adeudado<strong>{{ money($balance) }}</strong></div>
-</div>
-
-<div class="card" style="margin-bottom:1rem">
-    <h2 style="margin-top:0;font-size:1.1rem">Lotes / compras</h2>
-    <table>
+    <x-table>
         <thead>
             <tr>
                 <th>Fecha</th>
                 <th>Lote</th>
                 <th>Producto</th>
-                <th>Cant.</th>
-                <th>Costo unit.</th>
-                <th>Total</th>
-                <th>Pagado</th>
-                <th>Saldo</th>
+                <th class="num">Cant.</th>
+                <th class="num" title="Precio de compra por unidad">Costo unit.</th>
+                <th class="num" title="Cantidad recibida × costo unitario">Costo del lote</th>
+                <th class="num" title="Pagos aplicados a este lote">Pagado</th>
+                <th class="num" title="Costo del lote − pagado">Saldo</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($lots as $lot)
                 <tr>
-                    <td>{{ $lot->received_at?->format('d/m/Y') }}</td>
-                    <td>{{ $lot->lot_number }}</td>
-                    <td>{{ $lot->product?->code }} — {{ $lot->product?->name }}</td>
-                    <td>{{ (int) $lot->quantity_received }}</td>
-                    <td>{{ money($lot->purchase_price) }}</td>
-                    <td>{{ money($lot->purchaseCost()) }}</td>
-                    <td>{{ money($lot->amount_paid) }}</td>
+                    <td class="nowrap">{{ $lot->received_at?->format('d/m/Y') }}</td>
+                    <td class="mono nowrap">{{ $lot->lot_number }}</td>
                     <td>
+                        <span class="cell-title">{{ $lot->product?->code }}</span>
+                        <span class="cell-sub">{{ $lot->product?->name }}</span>
+                    </td>
+                    <td class="num">{{ (int) $lot->quantity_received }}</td>
+                    <td class="num"><x-money :value="$lot->purchase_price" /></td>
+                    <td class="num"><x-money :value="$lot->purchaseCost()" /></td>
+                    <td class="num"><x-money :value="$lot->amount_paid" /></td>
+                    <td class="num">
                         @if ($lot->balanceDue() > 0.009)
-                            <span class="badge badge-warn">{{ money($lot->balanceDue()) }}</span>
+                            <x-badge tone="warn">{{ money($lot->balanceDue()) }}</x-badge>
                         @else
-                            <span class="badge badge-ok">Pagado</span>
+                            <x-badge tone="ok">Pagado</x-badge>
                         @endif
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="muted">Sin lotes.</td></tr>
+                <x-empty :colspan="8" title="Sin lotes">Este proveedor aún no tiene entradas de stock.</x-empty>
             @endforelse
         </tbody>
-    </table>
-</div>
+        @if ($lots->isNotEmpty())
+            <tfoot>
+                <tr>
+                    <td colspan="5">Total</td>
+                    <td class="num"><x-money :value="$purchased" /></td>
+                    <td class="num"><x-money :value="$paid" /></td>
+                    <td class="num" title="Comprado − pagado (igual al KPI Adeudado)"><x-money :value="$balance" /></td>
+                </tr>
+            </tfoot>
+        @endif
+    </x-table>
+</section>
 
-<div class="card">
-    <h2 style="margin-top:0;font-size:1.1rem">Pagos</h2>
-    <table>
+<section class="card card-flush" aria-labelledby="payments-title">
+    <div class="card-header">
+        <h2 id="payments-title">Pagos</h2>
+        <span class="muted">{{ $payments->total() }} pago(s)</span>
+    </div>
+    <x-table>
         <thead>
             <tr>
                 <th>Fecha</th>
-                <th>Monto</th>
+                <th class="num" title="Monto total del pago al proveedor">Monto pagado</th>
                 <th>Método</th>
                 <th>Referencia</th>
                 <th>Aplicado a</th>
@@ -82,25 +97,30 @@
         <tbody>
             @forelse ($payments as $payment)
                 <tr>
-                    <td>{{ $payment->paid_at?->format('d/m/Y H:i') }}</td>
-                    <td><strong>{{ money($payment->amount) }}</strong></td>
+                    <td class="nowrap">
+                        {{ $payment->paid_at?->format('d/m/Y') }}
+                        <span class="cell-sub">{{ $payment->paid_at?->format('H:i') }}</span>
+                    </td>
+                    <td class="num strong"><x-money :value="$payment->amount" /></td>
                     <td>{{ config('sales.payment_methods')[$payment->payment_method] ?? $payment->payment_method }}</td>
                     <td>{{ $payment->reference ?: '—' }}</td>
                     <td>
                         @foreach ($payment->allocations as $alloc)
-                            <div class="muted" style="font-size:.9rem">
-                                {{ $alloc->inventoryLot?->lot_number }}
+                            <span class="cell-sub">
+                                <span class="mono">{{ $alloc->inventoryLot?->lot_number }}</span>
                                 ({{ $alloc->inventoryLot?->product?->code }})
-                                · {{ money($alloc->amount) }}
-                            </div>
+                                · <span class="tabular">{{ money($alloc->amount) }}</span>
+                            </span>
                         @endforeach
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="muted">Sin pagos aún.</td></tr>
+                <x-empty :colspan="5" title="Sin pagos aún">Usa “Pago parcial” o “Pagar completo” para registrar uno.</x-empty>
             @endforelse
         </tbody>
-    </table>
-    <div style="margin-top:1rem">{{ $payments->links() }}</div>
-</div>
+    </x-table>
+    @if ($payments->hasPages())
+        <div class="card-footer">{{ $payments->links() }}</div>
+    @endif
+</section>
 @endsection

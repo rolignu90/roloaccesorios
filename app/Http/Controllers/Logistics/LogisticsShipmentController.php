@@ -69,6 +69,25 @@ class LogisticsShipmentController extends Controller
         ]);
     }
 
+    public function duplicate(LogisticsShipment $shipment): View
+    {
+        return view('logistics.shipments.create', [
+            'clients' => LogisticsClient::query()
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $shipment->logistics_client_id))
+                ->with('defaultShippingCarrier:id,name')
+                ->orderBy('name')
+                ->get(),
+            'carriers' => ShippingCarrier::query()
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $shipment->shipping_carrier_id))
+                ->orderBy('name')
+                ->get(),
+            'selectedClientId' => $shipment->logistics_client_id,
+            'nextNumber' => $this->shipments->nextNumber(),
+            'shipment' => $this->shipments->duplicateDraft($shipment),
+            'sourceNumber' => $shipment->number,
+        ]);
+    }
+
     public function store(StoreLogisticsShipmentRequest $request): RedirectResponse
     {
         $data = $request->validated();

@@ -32,14 +32,14 @@
             <label for="{{ $namePrefix }}code">Código</label>
             @if ($customer && $codeReadonly)
                 <input id="{{ $namePrefix }}code" type="text" value="{{ $customer->code }}" readonly>
-                <p class="muted" style="margin:.35rem 0 0">Código automático (solo lectura).</p>
+                <span class="field-hint">Código automático (solo lectura).</span>
             @else
                 <input id="{{ $namePrefix }}code" type="text" value="{{ $nextCode }}" readonly>
-                <p class="muted" style="margin:.35rem 0 0">Se genera automáticamente al guardar (solo lectura).</p>
+                <span class="field-hint">Se genera automáticamente al guardar (solo lectura).</span>
             @endif
         </div>
         <div class="field">
-            <label for="{{ $namePrefix }}name">Nombre *</label>
+            <label for="{{ $namePrefix }}name" class="required">Nombre</label>
             <input
                 id="{{ $namePrefix }}name"
                 type="text"
@@ -53,7 +53,7 @@
     </div>
 @else
     <div class="field">
-        <label for="{{ $namePrefix }}name">Nombre *</label>
+        <label for="{{ $namePrefix }}name" class="required">Nombre</label>
         <input
             id="{{ $namePrefix }}name"
             type="text"
@@ -68,14 +68,14 @@
 
 <div class="grid-2" data-document-fields>
     <div class="field">
-        <label for="{{ $namePrefix }}document_type">Tipo documento *</label>
-        <select id="{{ $namePrefix }}document_type" name="{{ $field('document_type') }}" required data-document-type autocomplete="off">
+        <label for="{{ $namePrefix }}document_type" class="required">Tipo documento</label>
+        <select id="{{ $namePrefix }}document_type" name="{{ $field('document_type') }}" required data-document-type data-no-search autocomplete="off">
             @foreach (['N/A', 'NIT', 'DUI', 'PASAPORTE', 'OTRO'] as $type)
                 <option value="{{ $type }}" @selected($documentTypeValue === $type)>{{ $type }}</option>
             @endforeach
         </select>
     </div>
-    <div class="field" data-document-number-wrap style="{{ $documentTypeValue === 'N/A' ? 'display:none' : '' }}">
+    <div class="field" data-document-number-wrap @style(['display:none' => $documentTypeValue === 'N/A'])>
         <label for="{{ $namePrefix }}document_number">Número documento</label>
         <input
             id="{{ $namePrefix }}document_number"
@@ -96,32 +96,32 @@
 
 <div class="grid-2">
     <div class="field">
-        <label for="{{ $namePrefix }}phone">Teléfono{{ ($phoneRequired ?? false) ? ' *' : '' }}</label>
+        <label for="{{ $namePrefix }}phone" @class(['required' => $phoneRequired ?? false])>Teléfono</label>
         <input id="{{ $namePrefix }}phone" type="text" name="{{ $field('phone') }}" value="{{ $phoneValue }}" inputmode="tel" autocomplete="tel" @if ($phoneRequired ?? false) data-required-when-visible @endif>
         @isset($phoneAlertId)
             <div
                 id="{{ $phoneAlertId }}"
-                class="flash"
-                style="display:none;background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-top:.55rem;margin-bottom:0"
+                class="alert alert-danger mt-2 mb-0"
+                style="display:none"
                 role="alert"
             ></div>
         @endisset
         @isset($phoneDuplicateAlertId)
             <div
                 id="{{ $phoneDuplicateAlertId }}"
-                class="flash"
-                style="display:none;background:#fffbeb;color:#92400e;border-color:#fde68a;margin-top:.55rem;margin-bottom:0"
+                class="alert alert-warn mt-2 mb-0"
+                style="display:none"
                 role="alert"
             ></div>
         @endisset
         @isset($phonePrefillHintId)
-            <p id="{{ $phonePrefillHintId }}" class="muted" style="display:none;margin:.4rem 0 0;font-size:.85rem"></p>
+            <p id="{{ $phonePrefillHintId }}" class="field-hint" style="display:none"></p>
         @endisset
     </div>
     <div class="field">
         <label for="{{ $namePrefix }}phone_secondary">Otro teléfono (opcional)</label>
         <input id="{{ $namePrefix }}phone_secondary" type="text" name="{{ $field('phone_secondary') }}" value="{{ $phoneSecondaryValue }}" inputmode="tel" autocomplete="tel">
-        <p class="muted" style="margin:.35rem 0 0">T&amp;T usa el primero; este va en observaciones.</p>
+        <span class="field-hint">T&amp;T usa el primero; este va en observaciones.</span>
     </div>
 </div>
 
@@ -174,7 +174,7 @@
                 value="{{ $old('postal_code') }}"
                 data-geo-postal
             >
-            <p class="muted" style="margin:.35rem 0 0">Se completa al elegir municipio (puedes editarlo).</p>
+            <span class="field-hint">Se completa al elegir municipio (puedes editarlo).</span>
         </div>
     </div>
 </div>
@@ -189,7 +189,7 @@
 @if ($showActive)
     <div class="field">
         <input type="hidden" name="{{ $field('is_active') }}" value="0">
-        <label>
+        <label class="check">
             <input type="checkbox" name="{{ $field('is_active') }}" value="1" @checked((bool) $old('is_active', true))>
             Activo
         </label>

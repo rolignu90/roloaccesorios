@@ -3,16 +3,20 @@
 @section('title', 'Nuevo proveedor')
 
 @section('content')
-<div class="topbar">
-    <h1>Nuevo proveedor</h1>
-    <a class="btn btn-secondary" href="{{ route('inventory.suppliers.index') }}">Volver</a>
-</div>
+<x-page-header title="Nuevo proveedor" :back="route('inventory.suppliers.index')" backLabel="Proveedores">
+    <x-slot:actions>
+        <a class="btn btn-secondary" href="{{ route('inventory.suppliers.index') }}">Volver</a>
+    </x-slot:actions>
+</x-page-header>
 
 <div class="card">
     <form method="POST" action="{{ route('inventory.suppliers.store') }}">
         @csrf
         @include('inventory.suppliers._form')
-        <button class="btn" type="submit">Guardar</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('inventory.suppliers.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Guardar</button>
+        </div>
     </form>
 </div>
 @endsection

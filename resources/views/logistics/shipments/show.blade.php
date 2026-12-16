@@ -11,21 +11,25 @@
     $statusActions = ($canCreate && $shipment->canMarkDelivered()) || ($canVoidPerm && $shipment->canMarkReturned());
     $voidAction = $canVoidPerm && $shipment->canVoid();
     $courier = $shipment->isSistrackSent() ? $shipment->sentCourierName() : courier_name($shipment->shippingCarrier);
+    $sistrackStatusLabels = [
+        \App\Models\LogisticsShipment::SISTRACK_PENDING => 'Pendiente de envío',
+        \App\Models\LogisticsShipment::SISTRACK_SENT => 'Enviado',
+        \App\Models\LogisticsShipment::SISTRACK_FAILED => 'Falló',
+    ];
+    $sistrackStatusTone = match ($shipment->sistrack_status) {
+        \App\Models\LogisticsShipment::SISTRACK_SENT => 'ok',
+        \App\Models\LogisticsShipment::SISTRACK_FAILED => 'danger',
+        default => 'info',
+    };
 @endphp
-<div class="topbar">
-    <div>
-        <a class="muted" href="{{ route('logistics.shipments.index') }}" style="font-size:.88rem;text-decoration:none">← Envíos</a>
-        <h1>{{ $shipment->number }}</h1>
-        <p class="muted">
-            {{ $shipment->client?->code }} — {{ $shipment->client?->name }}
-            · <span class="badge {{ $shipment->statusBadgeClass() }}">{{ $shipment->statusLabel() }}</span>
-        </p>
-    </div>
-    <div class="actions">
+
+<x-page-header :title="$shipment->number" :subtitle="$shipment->client?->code.' — '.$shipment->client?->name" :back="route('logistics.shipments.index')" back-label="Envíos">
+    <div class="mt-2"><span class="badge {{ $shipment->statusBadgeClass() }}">{{ $shipment->statusLabel() }}</span></div>
+    <x-slot:actions>
         @if ($shipment->hasCourierLabel())
             @php $labelSize = request()->cookie('sistrack_label_size', \App\Services\SistrackClient::LABEL_DEFAULT_SIZE); @endphp
-            <form method="GET" action="{{ route('logistics.shipments.sistrack-label', $shipment) }}" target="_blank" style="display:flex;gap:.4rem;align-items:center">
-                <select name="size" data-no-search aria-label="Tamaño de etiqueta" style="width:auto">
+            <form class="cluster" method="GET" action="{{ route('logistics.shipments.sistrack-label', $shipment) }}" target="_blank">
+                <select class="w-auto" name="size" data-no-search aria-label="Tamaño de etiqueta">
                     @foreach (\App\Services\SistrackClient::LABEL_SIZES as $value => $label)
                         <option value="{{ $value }}" @selected($labelSize === $value)>{{ $label }}</option>
                     @endforeach
@@ -38,6 +42,9 @@
                 @csrf
                 <button class="btn" type="submit">Enviar a {{ $courier }}</button>
             </form>
+        @endif
+        @if ($canCreate)
+            <a class="btn btn-secondary" href="{{ route('logistics.shipments.duplicate', $shipment) }}">Duplicar</a>
         @endif
         @if ($canCreate && $shipment->canEdit())
             <a class="btn btn-secondary" href="{{ route('logistics.shipments.edit', $shipment) }}">Editar</a>
@@ -96,35 +103,75 @@
                 </div>
             </details>
         @endif
-    </div>
+    </x-slot:actions>
+</x-page-header>
+
+<div class="kpis">
+    <x-kpi label="COD a cobrar" :value="money($shipment->collect_amount)" hint="Lo cobra el courier al destinatario" />
+    <x-kpi :label="'Comisión '.courier_name($shipment->shippingCarrier)" :value="money($shipment->carrier_commission_amount)" />
+    <x-kpi label="Flete" :value="money($shipment->carrier_shipping_cost)" />
+    <x-kpi label="Tu comisión" :value="money($shipment->service_commission)" />
+    <x-kpi label="A devolver a la empresa" :value="money($shipment->payable_to_client)" hint="COD − comisión − flete − tu comisión" accent />
 </div>
 
-<div class="meta" style="margin-bottom:1rem;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
-    <div class="card">COD<strong>{{ money($shipment->collect_amount) }}</strong></div>
-    <div class="card">Comisión {{ courier_name($shipment->shippingCarrier) }}<strong>{{ money($shipment->carrier_commission_amount) }}</strong></div>
-    <div class="card">Flete<strong>{{ money($shipment->carrier_shipping_cost) }}</strong></div>
-    <div class="card">Tu comisión<strong>{{ money($shipment->service_commission) }}</strong></div>
-    <div class="card">A devolver<strong style="color:var(--signal)">{{ money($shipment->payable_to_client) }}</strong></div>
-</div>
+<div class="grid-2 mb-4">
+    <section class="card" aria-labelledby="recipient-heading">
+        <div class="card-header"><h2 id="recipient-heading">Destinatario</h2></div>
+        <dl class="dl">
+            <dt>Nombre</dt>
+            <dd class="strong">{{ $shipment->recipient_name }}</dd>
+            <dt>Teléfono</dt>
+            <dd class="tabular">{{ $shipment->recipient_phone ?: '—' }}</dd>
+            <dt>Dirección</dt>
+            <dd>{{ $shipment->recipient_address }}</dd>
+            <dt>Ubicación</dt>
+            <dd>{{ $shipment->municipality }}, {{ $shipment->department }}</dd>
+            <dt>Producto</dt>
+            <dd>{{ $shipment->description }}</dd>
+            @if ($shipment->notes)
+                <dt>Notas</dt>
+                <dd class="muted">{{ $shipment->notes }}</dd>
+            @endif
+        </dl>
+    </section>
 
-<div class="grid-2" style="margin-bottom:1rem">
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.05rem">Destinatario</h2>
-        <p><strong>{{ $shipment->recipient_name }}</strong></p>
-        <p>{{ $shipment->recipient_phone ?: '—' }}</p>
-        <p>{{ $shipment->recipient_address }}</p>
-        <p class="muted">{{ $shipment->municipality }}, {{ $shipment->department }}</p>
-        <p style="margin-top:1rem"><strong>Producto:</strong> {{ $shipment->description }}</p>
-        @if ($shipment->notes)
-            <p class="muted">{{ $shipment->notes }}</p>
-        @endif
-    </div>
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.05rem">{{ $courier }} / courier</h2>
-        <p>Courier: <strong>{{ $shipment->shippingCarrier?->name }}</strong></p>
-        <p>Estado {{ $courier }}: <strong>{{ $shipment->sistrack_status }}</strong></p>
-        <p>Shipping status: {{ $shipment->sistrack_shipping_status ?: '—' }}</p>
-        <div style="margin:.75rem 0">
+    <section class="card" aria-labelledby="courier-heading">
+        <div class="card-header"><h2 id="courier-heading">{{ $courier }} / courier</h2></div>
+        <dl class="dl">
+            <dt>Courier</dt>
+            <dd class="strong">{{ $shipment->shippingCarrier?->name }}</dd>
+            <dt>Estado {{ $courier }}</dt>
+            <dd>
+                @if ($shipment->sistrack_status)
+                    <x-badge :tone="$sistrackStatusTone" title="{{ $shipment->sistrack_status }}">{{ $sistrackStatusLabels[$shipment->sistrack_status] ?? $shipment->sistrack_status }}</x-badge>
+                @else
+                    <span class="muted">—</span>
+                @endif
+            </dd>
+            <dt>Estado de entrega</dt>
+            <dd>
+                @if ($shipment->sistrack_shipping_status)
+                    <span class="cell-sub mono" title="Estado reportado por el courier">{{ $shipment->sistrack_shipping_status }}</span>
+                @else
+                    <span class="muted">—</span>
+                @endif
+            </dd>
+            <dt>Fecha</dt>
+            <dd class="tabular">{{ optional($shipment->shipped_at)->format('d/m/Y H:i') ?: '—' }}</dd>
+            @if ($shipment->status_changed_at)
+                <dt>Estado desde</dt>
+                <dd class="tabular">{{ $shipment->status_changed_at->format('d/m/Y H:i') }}</dd>
+            @endif
+            @if ($shipment->createdBy)
+                <dt>Creado por</dt>
+                <dd>{{ $shipment->createdBy->name }}</dd>
+            @endif
+            @if ($shipment->voidedBy)
+                <dt>Anulado por</dt>
+                <dd>{{ $shipment->voidedBy->name }}</dd>
+            @endif
+        </dl>
+        <div class="mt-4">
             @include('partials.courier-tracking', [
                 'code' => $shipment->customerTrackingCode(),
                 'url' => $shipment->courier_provider === 'tnt' ? $shipment->courier_tracking_url : null,
@@ -132,42 +179,49 @@
             ])
         </div>
         @if ($shipment->courier_provider === 'tnt' && $shipment->sistrack_external_id)
-            <p class="muted" style="font-size:.8rem">ID interno T&amp;T: {{ $shipment->sistrack_external_id }}</p>
+            <p class="muted text-xs mt-2 mb-0">ID interno T&amp;T: <span class="mono">{{ $shipment->sistrack_external_id }}</span></p>
         @endif
         @if ($shipment->sistrack_last_error)
-            <p style="color:#991b1b">{{ $shipment->sistrack_last_error }}</p>
+            <x-alert tone="danger" class="mt-3 mb-0">{{ $shipment->sistrack_last_error }}</x-alert>
         @endif
-        <p class="muted" style="margin-top:1rem">
-            Fecha: {{ optional($shipment->shipped_at)->format('d/m/Y H:i') }}
-            @if ($shipment->status_changed_at)
-                · Estado desde {{ $shipment->status_changed_at->format('d/m/Y H:i') }}
-            @endif
-            @if ($shipment->createdBy)
-                <br>Creado por {{ $shipment->createdBy->name }}
-            @endif
-            @if ($shipment->voidedBy)
-                · Anulado por {{ $shipment->voidedBy->name }}
-            @endif
-        </p>
-    </div>
+    </section>
 </div>
 
 @if ($shipment->settlementItems->isNotEmpty())
-    <div class="card">
-        <h2 style="margin-top:0;font-size:1.05rem">Liquidaciones</h2>
-        <ul>
-            @foreach ($shipment->settlementItems as $item)
-                <li>
-                    @can('logistics.settlements')
-                        <a href="{{ route('logistics.settlements.show', $item->settlement) }}">{{ $item->settlement?->number }}</a>
-                    @else
-                        {{ $item->settlement?->number }}
-                    @endcan
-                    · {{ $item->item_type }}
-                    · {{ money($item->payable_to_client) }}
-                </li>
-            @endforeach
-        </ul>
+    <div class="card card-flush">
+        <div class="card-header"><h2>Liquidaciones</h2></div>
+        <x-table class="table-compact">
+            <thead>
+                <tr>
+                    <th>Liquidación</th>
+                    <th>Tipo</th>
+                    <th class="num" title="Lo que se pagó a la empresa por este envío; en devoluciones es el flete descontado">A pagar a la empresa</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($shipment->settlementItems as $item)
+                    <tr>
+                        <td>
+                            @can('logistics.settlements')
+                                <a class="strong" href="{{ route('logistics.settlements.show', $item->settlement) }}">{{ $item->settlement?->number }}</a>
+                            @else
+                                {{ $item->settlement?->number }}
+                            @endcan
+                        </td>
+                        <td>
+                            @if ($item->item_type === \App\Models\LogisticsSettlementItem::TYPE_RETURN)
+                                <x-badge tone="danger">Devolución</x-badge>
+                            @elseif ($item->item_type === \App\Models\LogisticsSettlementItem::TYPE_SHIPMENT)
+                                <x-badge tone="ok">Entrega</x-badge>
+                            @else
+                                <span class="cell-sub">{{ $item->item_type }}</span>
+                            @endif
+                        </td>
+                        <td class="num"><x-money :value="$item->payable_to_client" /></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </x-table>
     </div>
 @endif
 @endsection

@@ -3,21 +3,24 @@
 @section('title', 'Editar gasto')
 
 @section('content')
-<div class="topbar">
-    <h1>Editar gasto</h1>
-    <a class="btn btn-secondary" href="{{ route('costs.expenses.index') }}">Volver</a>
-</div>
+<x-page-header title="Editar gasto" :back="route('costs.expenses.index')" back-label="Gastos" />
 <div class="card">
     <form method="POST" action="{{ route('costs.expenses.update', $expense) }}">
         @csrf
         @method('PUT')
         @include('costs.expenses._form')
-        <button class="btn" type="submit">Actualizar</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('costs.expenses.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Actualizar</button>
+        </div>
     </form>
-    <form method="POST" action="{{ route('costs.expenses.destroy', $expense) }}" style="margin-top:1rem" onsubmit="return confirm('¿Eliminar gasto?')">
+</div>
+<div class="card mt-4 between">
+    <span class="muted small">Eliminar quita este gasto del resultado del período.</span>
+    <form method="POST" action="{{ route('costs.expenses.destroy', $expense) }}" onsubmit="return confirm('¿Eliminar gasto?')">
         @csrf
         @method('DELETE')
-        <button class="btn btn-danger" type="submit">Eliminar</button>
+        <button class="btn btn-danger-outline" type="submit">Eliminar</button>
     </form>
 </div>
 @endsection

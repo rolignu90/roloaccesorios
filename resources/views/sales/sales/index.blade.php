@@ -3,101 +3,115 @@
 @section('title', 'Ventas')
 
 @section('content')
-<div class="topbar">
-    <div>
-        <h1>Ventas</h1>
-        <p class="muted">Ventas con IVA, descuentos y descuento FIFO</p>
-    </div>
-    <div class="actions">
+@php
+    $currentChannel = array_key_exists((string) request('channel'), \App\Models\Sale::CHANNEL_LABELS) ? request('channel') : '';
+    $pendingSync = (int) ($pendingSyncCount ?? 0);
+    $hasFilters = collect(request()->only(['q', 'from', 'to', 'seller_id', 'status', 'shipping', 'shipping_carrier_id', 'tnt_delivery_type', 'store_id']))->filter(fn ($v) => $v !== null && $v !== '')->isNotEmpty();
+@endphp
+
+<x-page-header title="Ventas" subtitle="Precios con IVA. El total incluye el envío cobrado.">
+    <x-slot:actions>
         @can('pos.sell')<a class="btn btn-secondary" href="{{ route('store.pos') }}">Punto de venta</a>@endcan
         @can('sales.create')<a class="btn btn-secondary" href="{{ route('sales.whatsapp.create') }}">Pegar WhatsApp</a>@endcan
         @can('sales.create')<a class="btn" href="{{ route('sales.sales.create') }}">Nueva venta en línea</a>@endcan
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-@php $currentChannel = array_key_exists((string) request('channel'), \App\Models\Sale::CHANNEL_LABELS) ? request('channel') : ''; @endphp
-<nav class="section-tabs" aria-label="Canal">
-    <a href="{{ route('sales.sales.index', request()->except(['channel', 'store_id', 'page'])) }}" class="{{ $currentChannel === '' ? 'active' : '' }}">Todas</a>
+<nav class="pill-tabs" aria-label="Canal">
+    <a href="{{ route('sales.sales.index', request()->except(['channel', 'store_id', 'page'])) }}" class="{{ $currentChannel === '' ? 'active' : '' }}" @if ($currentChannel === '') aria-current="page" @endif>Todas</a>
     @foreach (\App\Models\Sale::CHANNEL_LABELS as $value => $label)
-        <a href="{{ route('sales.sales.index', array_merge(request()->except(['channel', 'store_id', 'page']), ['channel' => $value])) }}" class="{{ $currentChannel === $value ? 'active' : '' }}">{{ $label }}</a>
+        <a href="{{ route('sales.sales.index', array_merge(request()->except(['channel', 'store_id', 'page']), ['channel' => $value])) }}" class="{{ $currentChannel === $value ? 'active' : '' }}" @if ($currentChannel === $value) aria-current="page" @endif>{{ $label }}</a>
     @endforeach
 </nav>
 
-@if ($errors->any())
-    <div class="flash" style="background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-bottom:1rem">
-        {{ $errors->first() }}
-    </div>
-@endif
-
 @if (($stuckCount ?? 0) > 0 && ! request()->boolean('stuck_in_transit'))
-    <div class="flash" style="background:#fff7ed;color:#9a3412;border-color:#fed7aa;margin-bottom:1rem">
-        Hay <strong>{{ $stuckCount }}</strong> venta(s) en ruta hace 7+ días.
-        <a href="{{ route('sales.sales.index', ['stuck_in_transit' => 1]) }}" style="margin-left:.5rem;font-weight:600">Ver atascadas</a>
-    </div>
+    <x-alert tone="warn">
+        Hay <strong>{{ $stuckCount }}</strong> venta(s) en ruta hace 7 días o más.
+        <x-slot:actions><a class="btn btn-sm btn-secondary" href="{{ route('sales.sales.index', ['stuck_in_transit' => 1]) }}">Ver atascadas</a></x-slot:actions>
+    </x-alert>
 @endif
 
-@if (($pendingSyncCount ?? 0) > 0 && ! request()->boolean('pending_sync'))
-    <div class="flash" style="background:#eff6ff;color:#1e40af;border-color:#bfdbfe;margin-bottom:1rem">
-        Hay <strong>{{ $pendingSyncCount }}</strong> venta(s) enviadas a Sistrack pendientes de sincronizar estado
-        (Confirmada / En ruta).
-        <a href="{{ route('sales.sales.index', ['pending_sync' => 1]) }}" style="margin-left:.5rem;font-weight:600">Ver pendientes</a>
-    </div>
+@if ($pendingSync > 0 && ! request()->boolean('pending_sync'))
+    <x-alert tone="info">
+        Hay <strong>{{ $pendingSync }}</strong> venta(s) enviadas a Sistrack pendientes de sincronizar estado (Confirmada / En ruta).
+        <x-slot:actions><a class="btn btn-sm btn-secondary" href="{{ route('sales.sales.index', ['pending_sync' => 1]) }}">Ver pendientes</a></x-slot:actions>
+    </x-alert>
 @endif
 
 @if (request()->boolean('stuck_in_transit'))
-    <div class="flash" style="background:#fff7ed;color:#9a3412;border-color:#fed7aa;margin-bottom:1rem">
-        Mostrando ventas <strong>en ruta ≥ 7 días</strong>.
-        Puedes marcarlas como entregadas o anularlas.
-        <a href="{{ route('sales.sales.index') }}" style="margin-left:.5rem">Volver al listado</a>
-    </div>
+    <x-alert tone="warn">
+        Mostrando ventas <strong>en ruta hace 7 días o más</strong>. Puedes marcarlas como entregadas, devolución o anularlas.
+        <x-slot:actions><a class="btn btn-sm btn-secondary" href="{{ route('sales.sales.index') }}">Volver al listado</a></x-slot:actions>
+    </x-alert>
 @endif
 
 @if (request()->boolean('pending_sync'))
-    <div class="flash" style="background:#eff6ff;color:#1e40af;border-color:#bfdbfe;margin-bottom:1rem">
-        Mostrando ventas <strong>pendientes de sincronizar</strong> con Sistrack.
-        Usa el botón “Sincronizar estados” (no hace falta seleccionar).
-        <a href="{{ route('sales.sales.index') }}" style="margin-left:.5rem">Volver al listado</a>
-    </div>
+    <x-alert tone="info">
+        Mostrando ventas <strong>pendientes de sincronizar</strong> con Sistrack. Usa “Sincronizar estados”; no hace falta seleccionar.
+        <x-slot:actions><a class="btn btn-sm btn-secondary" href="{{ route('sales.sales.index') }}">Volver al listado</a></x-slot:actions>
+    </x-alert>
 @endif
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('sales.sales.index') }}" style="flex-wrap:wrap" id="sales-filter-form">
-        <input type="text" name="q" value="{{ request('q') }}" placeholder="Número, cliente, teléfono o vendedor">
-        <input type="date" name="from" value="{{ request('from') }}">
-        <input type="date" name="to" value="{{ request('to') }}">
-        <select name="seller_id">
-            <option value="">Todos los vendedores</option>
-            @foreach ($sellers as $seller)
-                <option value="{{ $seller->id }}" @selected((string) request('seller_id') === (string) $seller->id)>
-                    {{ $seller->code }} — {{ $seller->name }}
-                </option>
-            @endforeach
-        </select>
-        <select name="status">
-            <option value="">Todos los estados</option>
-            @foreach (\App\Models\Sale::STATUS_LABELS as $value => $label)
-                <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
-            @endforeach
-        </select>
-        <select name="shipping">
-            <option value="">Envío: todos</option>
-            <option value="with" @selected(request('shipping') === 'with')>Con envío</option>
-            <option value="without" @selected(request('shipping') === 'without')>Sin envío</option>
-        </select>
-        <select name="shipping_carrier_id">
-            <option value="">Todos los repartidores</option>
-            @foreach ($shippingCarriers as $carrier)
-                <option value="{{ $carrier->id }}" @selected((string) request('shipping_carrier_id') === (string) $carrier->id)>
-                    {{ $carrier->name }}{{ $carrier->is_active ? '' : ' (inactivo)' }}
-                </option>
-            @endforeach
-        </select>
-        <select name="tnt_delivery_type">
-            <option value="">Tipo de envío: todos</option>
-            @foreach (\App\Support\TntAgencies::TYPE_LABELS as $value => $label)
-                <option value="{{ $value }}" @selected(request('tnt_delivery_type') === $value)>{{ $label }}</option>
-            @endforeach
-        </select>
+<form class="card filter-card" method="GET" action="{{ route('sales.sales.index') }}" id="sales-filter-form" role="search" aria-label="Filtrar ventas">
+    <div class="filters">
+        <x-field label="Buscar" for="f-q" class="filter-wide">
+            <input id="f-q" type="search" name="q" value="{{ request('q') }}" placeholder="Número, cliente, teléfono o vendedor">
+        </x-field>
+        <x-field label="Desde" for="f-from">
+            <input id="f-from" type="date" name="from" value="{{ request('from') }}">
+        </x-field>
+        <x-field label="Hasta" for="f-to">
+            <input id="f-to" type="date" name="to" value="{{ request('to') }}">
+        </x-field>
+        <x-field label="Vendedor" for="f-seller">
+            <select id="f-seller" name="seller_id">
+                <option value="">Todos</option>
+                @foreach ($sellers as $seller)
+                    <option value="{{ $seller->id }}" @selected((string) request('seller_id') === (string) $seller->id)>{{ $seller->code }} — {{ $seller->name }}</option>
+                @endforeach
+            </select>
+        </x-field>
+        <x-field label="Estado" for="f-status">
+            <select id="f-status" name="status">
+                <option value="">Todos</option>
+                @foreach (\App\Models\Sale::STATUS_LABELS as $value => $label)
+                    <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </x-field>
+        <x-field label="Envío" for="f-shipping">
+            <select id="f-shipping" name="shipping">
+                <option value="">Todos</option>
+                <option value="with" @selected(request('shipping') === 'with')>Con envío</option>
+                <option value="without" @selected(request('shipping') === 'without')>Sin envío</option>
+            </select>
+        </x-field>
+        <x-field label="Repartidor" for="f-carrier">
+            <select id="f-carrier" name="shipping_carrier_id">
+                <option value="">Todos</option>
+                @foreach ($shippingCarriers as $carrier)
+                    <option value="{{ $carrier->id }}" @selected((string) request('shipping_carrier_id') === (string) $carrier->id)>{{ $carrier->name }}{{ $carrier->is_active ? '' : ' (inactivo)' }}</option>
+                @endforeach
+            </select>
+        </x-field>
+        <x-field label="Tipo de envío" for="f-tnt-type">
+            <select id="f-tnt-type" name="tnt_delivery_type">
+                <option value="">Todos</option>
+                @foreach (\App\Support\TntAgencies::TYPE_LABELS as $value => $label)
+                    <option value="{{ $value }}" @selected(request('tnt_delivery_type') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </x-field>
+        @if ($currentChannel === \App\Models\Sale::CHANNEL_STORE && $stores->count() > 1)
+            <x-field label="Tienda" for="f-store">
+                <select id="f-store" name="store_id">
+                    <option value="">Todas</option>
+                    @foreach ($stores as $store)
+                        <option value="{{ $store->id }}" @selected((string) request('store_id') === (string) $store->id)>{{ $store->name }}</option>
+                    @endforeach
+                </select>
+            </x-field>
+        @endif
         @if (request()->boolean('stuck_in_transit'))
             <input type="hidden" name="stuck_in_transit" value="1">
         @endif
@@ -107,105 +121,89 @@
         @if ($currentChannel !== '')
             <input type="hidden" name="channel" value="{{ $currentChannel }}">
         @endif
-        @if ($currentChannel === \App\Models\Sale::CHANNEL_STORE && $stores->count() > 1)
-            <select name="store_id">
-                <option value="">Todas las tiendas</option>
-                @foreach ($stores as $store)
-                    <option value="{{ $store->id }}" @selected((string) request('store_id') === (string) $store->id)>{{ $store->name }}</option>
-                @endforeach
-            </select>
-        @endif
-        <button class="btn" type="submit">Filtrar</button>
-        <button
-            class="btn btn-secondary"
-            type="button"
-            id="export-report-btn"
-            data-url="{{ route('sales.sales.export-report') }}"
-        >Exportar reporte CSV</button>
-    </form>
-    <p class="muted" style="margin:.5rem 0 0">
-        El reporte usa los mismos filtros: vendedor, repartidor, tipo de envío, cliente, productos comprados, costo (COGS) y ganancia.
-        Sin estado elegido se excluyen anuladas.
-    </p>
-</div>
+        <div class="filters-actions">
+            <button class="btn" type="submit">Filtrar</button>
+            @if ($hasFilters)
+                <a class="btn btn-ghost" href="{{ route('sales.sales.index', $currentChannel !== '' ? ['channel' => $currentChannel] : []) }}">Limpiar</a>
+            @endif
+            <button class="btn btn-secondary" type="button" id="export-report-btn" data-url="{{ route('sales.sales.export-report') }}">Exportar CSV</button>
+        </div>
+    </div>
+    <p class="filter-note">El CSV usa estos filtros e incluye cliente, productos, costo (COGS) y margen real. Sin estado elegido se excluyen anuladas.</p>
+</form>
 
-<div class="card" style="margin-bottom:1rem">
-    <form class="search" method="GET" action="{{ route('sales.sales.export-labels') }}">
-        <label for="export_date" class="muted">Exportar el día a T&amp;T (Express)</label>
-        <input id="export_date" type="date" name="date" value="{{ request('date', now()->toDateString()) }}">
-        <label class="muted" style="display:inline-flex;align-items:center;gap:.3rem">
-            <input type="checkbox" name="include_exported" value="1"> Incluir ya exportadas
-        </label>
-        <button class="btn btn-secondary" type="submit">Descargar Excel T&amp;T del día</button>
-    </form>
-    <p class="muted" style="margin:.5rem 0 0">
-        Genera el Excel de importación masiva de T&amp;T con las ventas confirmadas con envío Express.
-        Súbelo en <a href="{{ config('tnt.panel_url') }}" target="_blank" rel="noopener">xpress.facilitoerp.com</a>.
-        Cada venta queda marcada como <strong>Exportada a T&amp;T</strong> para no duplicarla en el siguiente lote.
-        @if (config('sistrack.enabled'))
-            <strong>Sincronizar estados</strong> toma automáticamente las ventas enviadas que aún no están en Entregada/Devolución.
-        @endif
-        El listado carga más filas al hacer scroll.
-    </p>
-</div>
+<details class="card disclosure mb-4">
+    <summary>
+        <span>Excel T&amp;T del día <span class="muted">· importación masiva de ventas Express confirmadas</span></span>
+    </summary>
+    <div class="disclosure-body">
+        <form class="cluster" method="GET" action="{{ route('sales.sales.export-labels') }}">
+            <x-field label="Día" for="export_date" class="mb-0">
+                <input id="export_date" type="date" name="date" value="{{ request('date', now()->toDateString()) }}">
+            </x-field>
+            <label class="check mt-4"><input type="checkbox" name="include_exported" value="1"> Incluir ya exportadas</label>
+            <button class="btn btn-secondary mt-4" type="submit">Descargar Excel</button>
+        </form>
+        <p class="filter-note">
+            Súbelo en <a href="{{ config('tnt.panel_url') }}" target="_blank" rel="noopener">xpress.facilitoerp.com</a>.
+            Cada venta queda marcada como <strong>Exportada a T&amp;T</strong> para no duplicarla en el siguiente lote.
+            @if (config('sistrack.enabled'))
+                <strong>Sincronizar estados</strong> toma las ventas enviadas que aún no están en Entregada o Devolución.
+            @endif
+        </p>
+    </div>
+</details>
 
 <form method="POST" action="{{ route('sales.sales.export-labels.selected') }}" id="export-selected-form">
     @csrf
-    <div class="card">
-        <div class="topbar" style="margin-bottom:.75rem">
+    <div class="card card-flush">
+        <div class="card-header">
             <div>
-                <strong>Seleccionar para T&amp;T</strong>
-                <p class="muted" style="margin:.25rem 0 0" id="export-selected-count">0 seleccionadas</p>
+                <h2>Listado</h2>
+                <span class="muted" id="export-selected-count" aria-live="polite">0 seleccionadas</span>
             </div>
             <div class="actions">
-                <button type="button" class="btn btn-secondary" id="select-exportable">Marcar pendientes</button>
-                <button type="button" class="btn btn-secondary" id="clear-export-selection">Limpiar</button>
-                <label class="muted" style="display:inline-flex;align-items:center;gap:.3rem">
-                    <input type="checkbox" name="include_exported" value="1"> Incluir ya exportadas
-                </label>
-                <button class="btn" type="submit" id="export-selected-btn" disabled>Exportar Excel T&amp;T</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="select-exportable">Marcar pendientes</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="clear-export-selection">Limpiar</button>
+                <label class="check small"><input type="checkbox" name="include_exported" value="1"> Incluir ya exportadas</label>
+                <button class="btn btn-sm" type="submit" id="export-selected-btn" disabled>Exportar Excel T&amp;T</button>
                 @if (config('sistrack.enabled'))
-                    @php $courierName = \App\Models\ShippingCarrier::query()->where('sistrack_enabled', true)->first()?->courierName() ?? 'Sistrack'; @endphp
+                    @php $courierLabel = courier_name(); @endphp
+                    <button class="btn btn-sm btn-secondary" type="button" id="sistrack-selected-btn" disabled>Enviar a {{ $courierLabel }}</button>
                     <button
-                        class="btn btn-secondary"
-                        type="button"
-                        id="sistrack-selected-btn"
-                        disabled
-                    >Enviar a {{ $courierName }}</button>
-                    <button
-                        class="btn btn-secondary"
+                        class="btn btn-sm btn-secondary"
                         type="button"
                         id="sistrack-sync-btn"
                         data-pending-url="{{ route('sales.sales.sync-sistrack-status.pending') }}"
-                        data-pending-count="{{ (int) ($pendingSyncCount ?? 0) }}"
-                        @if (($pendingSyncCount ?? 0) === 0) disabled @endif
-                    >Sincronizar estados{{ ($pendingSyncCount ?? 0) > 0 ? ' ('.$pendingSyncCount.')' : '' }}</button>
+                        data-pending-count="{{ $pendingSync }}"
+                        @if ($pendingSync === 0) disabled @endif
+                    >Sincronizar estados{{ $pendingSync > 0 ? ' ('.$pendingSync.')' : '' }}</button>
                 @endif
                 @if (request()->boolean('stuck_in_transit'))
-                    <button class="btn" type="submit" formaction="{{ route('sales.sales.mark-delivered') }}" id="mark-delivered-btn" disabled
+                    <button class="btn btn-sm" type="submit" formaction="{{ route('sales.sales.mark-delivered') }}" id="mark-delivered-btn" disabled
                         onclick="return confirm('¿Marcar como entregadas las ventas seleccionadas?')">Marcar entregadas</button>
-                    <button class="btn btn-secondary" type="submit" formaction="{{ route('sales.sales.mark-returned') }}" id="mark-returned-btn" disabled
+                    <button class="btn btn-sm btn-secondary" type="submit" formaction="{{ route('sales.sales.mark-returned') }}" id="mark-returned-btn" disabled
                         onclick="return confirm('¿Marcar como devolución las ventas seleccionadas?\n\nSe reingresa stock (producto devuelto).')">Marcar devolución</button>
-                    <button class="btn btn-danger" type="submit" formaction="{{ route('sales.sales.void-many') }}" id="void-many-btn" disabled
+                    <button class="btn btn-sm btn-danger" type="submit" formaction="{{ route('sales.sales.void-many') }}" id="void-many-btn" disabled
                         onclick="return confirm('¿Anular las ventas seleccionadas?\n\nPedido sin ciclo cerrado; se restaura stock.')">Anular</button>
                 @endif
             </div>
         </div>
 
-        <table>
+        <x-table>
             <thead>
                 <tr>
                     <th style="width:2.5rem">
-                        <input type="checkbox" id="select-all-exportable" title="Marcar todas las exportables cargadas">
+                        <input type="checkbox" id="select-all-exportable" title="Marcar todas las exportables cargadas" aria-label="Marcar todas las exportables cargadas">
                     </th>
                     <th>Número</th>
                     <th>Fecha</th>
                     <th>Cliente</th>
                     <th>Vendedor</th>
                     <th>Envío</th>
-                    <th>Total</th>
+                    <th class="num" title="Productos con IVA + envío cobrado">Total cobrado</th>
                     @can('inventory.costs')
-                        <th title="Total cobrado − costo de productos − costo del courier">Ganancia</th>
+                        <th class="num" title="Total cobrado − costo de productos − costo del courier">Margen real</th>
                     @endcan
                     <th>Estado</th>
                     <th>{{ courier_name() }}</th>
@@ -216,8 +214,8 @@
                    data-total="{{ $sales->total() }}">
                 @include('sales.sales._rows', ['sales' => $sales])
             </tbody>
-        </table>
-        <div id="sales-infinite-status" class="muted" style="margin-top:1rem">
+        </x-table>
+        <div class="card-footer small muted" id="sales-infinite-status">
             Mostrando {{ $sales->count() }} de {{ $sales->total() }}
             @if ($sales->hasMorePages())
                 · sigue bajando para cargar más
@@ -227,72 +225,19 @@
     </div>
 </form>
 
-<div id="sistrack-modal" class="sistrack-modal" hidden aria-hidden="true">
-    <div class="sistrack-modal__backdrop"></div>
-    <div class="sistrack-modal__panel" role="dialog" aria-modal="true" aria-labelledby="sistrack-modal-title">
-        <h2 id="sistrack-modal-title" style="margin:0 0 .5rem;font-size:1.15rem">Progreso Sistrack</h2>
-        <p class="muted" id="sistrack-modal-current" style="margin:0 0 .75rem">Preparando…</p>
-        <div class="sistrack-modal__progress-wrap">
-            <div class="sistrack-modal__progress" id="sistrack-modal-bar" style="width:0%"></div>
-        </div>
-        <p id="sistrack-modal-count" style="margin:.75rem 0 0;font-weight:600">0 / 0 ventas</p>
-        <ul id="sistrack-modal-log" class="sistrack-modal__log"></ul>
-        <div class="actions" style="margin-top:1rem;justify-content:flex-end">
+<div id="sistrack-modal" class="modal" hidden aria-hidden="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="sistrack-modal-title">
+        <h2 id="sistrack-modal-title">Progreso Sistrack</h2>
+        <p class="muted" id="sistrack-modal-current">Preparando…</p>
+        <div class="bar bar-accent"><span id="sistrack-modal-bar" style="width:0%"></span></div>
+        <p class="strong mt-3" id="sistrack-modal-count">0 / 0 ventas</p>
+        <ul id="sistrack-modal-log" class="modal-log"></ul>
+        <div class="actions mt-4" style="justify-content:flex-end">
             <button type="button" class="btn btn-secondary" id="sistrack-modal-close" hidden>Cerrar</button>
         </div>
     </div>
 </div>
-
-<style>
-    .sistrack-modal {
-        position: fixed;
-        inset: 0;
-        z-index: 80;
-        display: grid;
-        place-items: center;
-        padding: 1rem;
-    }
-    .sistrack-modal[hidden] { display: none !important; }
-    .sistrack-modal__backdrop {
-        position: absolute;
-        inset: 0;
-        background: rgba(17, 17, 17, .45);
-    }
-    .sistrack-modal__panel {
-        position: relative;
-        width: min(420px, 100%);
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        box-shadow: var(--shadow);
-        padding: 1.15rem 1.25rem;
-    }
-    .sistrack-modal__progress-wrap {
-        height: .55rem;
-        background: #eee;
-        border-radius: 999px;
-        overflow: hidden;
-    }
-    .sistrack-modal__progress {
-        height: 100%;
-        background: var(--accent, #e85d04);
-        transition: width .25s ease;
-    }
-    .sistrack-modal__log {
-        list-style: none;
-        margin: .85rem 0 0;
-        padding: 0;
-        max-height: 160px;
-        overflow: auto;
-        font-size: .86rem;
-    }
-    .sistrack-modal__log li {
-        padding: .35rem 0;
-        border-bottom: 1px solid #f0efec;
-    }
-    .sistrack-modal__log li.ok { color: #166534; }
-    .sistrack-modal__log li.fail { color: #991b1b; }
-</style>
 
 <script>
 (() => {

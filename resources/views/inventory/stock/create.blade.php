@@ -24,82 +24,89 @@
     }
 @endphp
 
-<div class="topbar">
-    <div>
-        <h1>Entrada de stock (FIFO)</h1>
-        <p class="muted">Elige producto y proveedor; el precio de compra se precarga según el proveedor (USD). Si hay on demand pendiente, esta entrada lo cubre primero.</p>
-    </div>
-    <div class="actions">
+<x-page-header title="Entrada de stock (FIFO)" subtitle="Elige producto y proveedor; el precio de compra se precarga según el proveedor. Si hay on demand pendiente, esta entrada lo cubre primero.">
+    <x-slot:actions>
         <a class="btn btn-secondary" href="{{ route('inventory.stock.index') }}">Ver entradas</a>
         <a class="btn btn-secondary" href="{{ route('inventory.on-demand.index') }}">On demand</a>
         <a class="btn btn-secondary" href="{{ route('inventory.products.index') }}">Productos</a>
-    </div>
-</div>
+    </x-slot:actions>
+</x-page-header>
 
-<div id="on-demand-hint" class="flash" style="background:#eff6ff;color:#1e40af;border-color:#bfdbfe;margin-bottom:1rem;display:none"></div>
+{{-- display is toggled by the script below (style.display), so it starts hidden inline. --}}
+<div id="on-demand-hint" class="alert alert-info" role="status" style="display:none"></div>
 
 <div class="card">
     <form method="POST" action="{{ route('inventory.stock.store') }}">
         @csrf
-        <div class="field" style="padding:.85rem 1rem;border:1px dashed var(--line);border-radius:8px;background:#fafafa">
-            <label for="barcode">Código de barras del proveedor (opcional)</label>
-            <input id="barcode" type="text" name="barcode" value="{{ old('barcode') }}" autocomplete="off" autofocus
-                   placeholder="Escanea el código de la caja / producto">
-            <div id="scan-status" class="muted" style="margin-top:.4rem;font-size:.88rem">
-                Si el proveedor trae código de barras, escanéalo: se elige el producto solo. Si es nuevo, elige el producto y queda guardado para vender con el lector en el POS.
+        <section class="form-section">
+            <h2 class="form-section-title">Escanear (opcional)</h2>
+            <x-field label="Código de barras del proveedor" for="barcode" class="mb-0">
+                <input id="barcode" type="text" name="barcode" value="{{ old('barcode') }}" autocomplete="off" autofocus
+                       placeholder="Escanea el código de la caja / producto">
+                <span id="scan-status" class="field-hint muted">
+                    Si el proveedor trae código de barras, escanéalo: se elige el producto solo. Si es nuevo, elige el producto y queda guardado para vender con el lector en el POS.
+                </span>
+            </x-field>
+        </section>
+
+        <section class="form-section">
+            <h2 class="form-section-title">Producto y proveedor</h2>
+            <div class="grid-2">
+                <x-field label="Producto" for="product_id" required>
+                    <select id="product_id" name="product_id" required>
+                        <option value="">— Selecciona —</option>
+                        @foreach ($products as $product)
+                            <option value="{{ $product->id }}" @selected(old('product_id', request('product_id')) == $product->id)>
+                                {{ $product->code }} — {{ $product->name }}
+                                @if (($pendingOnDemand[(string) $product->id] ?? 0) > 0)
+                                    · {{ $pendingOnDemand[(string) $product->id] }} on demand
+                                @endif
+                            </option>
+                        @endforeach
+                    </select>
+                </x-field>
+                <x-field label="Proveedor de esta compra" for="supplier_id" required>
+                    <select id="supplier_id" name="supplier_id" required>
+                        <option value="">— Selecciona producto primero —</option>
+                    </select>
+                </x-field>
             </div>
+        </section>
+
+        <section class="form-section">
+            <h2 class="form-section-title">Cantidad y costo</h2>
+            <div class="grid-3">
+                <x-field label="Cantidad (unidades)" for="quantity" required>
+                    <input id="quantity" type="number" min="1" name="quantity" value="{{ old('quantity') }}" required>
+                </x-field>
+                <x-field label="Precio de compra por unidad" for="purchase_price" required hint="Se precarga con el precio del proveedor.">
+                    <input id="purchase_price" type="number" min="0" step="0.01" name="purchase_price" value="{{ old('purchase_price') }}" required>
+                </x-field>
+                <x-field label="Fecha de recepción" for="received_at" required>
+                    <input id="received_at" type="date" name="received_at" value="{{ old('received_at', now()->toDateString()) }}" required>
+                </x-field>
+            </div>
+        </section>
+
+        <section class="form-section">
+            <h2 class="form-section-title">Referencia</h2>
+            <div class="grid-2">
+                <x-field label="Número de lote (opcional)" for="lot_number">
+                    <input id="lot_number" type="text" name="lot_number" value="{{ old('lot_number') }}" placeholder="Se genera automático si lo dejas vacío">
+                </x-field>
+                <x-field label="Factura / referencia" for="invoice_reference">
+                    <input id="invoice_reference" type="text" name="invoice_reference" value="{{ old('invoice_reference') }}">
+                </x-field>
+            </div>
+            <x-field label="Notas" for="notes" class="mb-0">
+                <textarea id="notes" name="notes">{{ old('notes') }}</textarea>
+            </x-field>
+        </section>
+
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('inventory.stock.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Registrar entrada</button>
         </div>
-        <div class="grid-2">
-            <div class="field">
-                <label for="product_id">Producto *</label>
-                <select id="product_id" name="product_id" required>
-                    <option value="">— Selecciona —</option>
-                    @foreach ($products as $product)
-                        <option value="{{ $product->id }}" @selected(old('product_id', request('product_id')) == $product->id)>
-                            {{ $product->code }} — {{ $product->name }}
-                            @if (($pendingOnDemand[(string) $product->id] ?? 0) > 0)
-                                · {{ $pendingOnDemand[(string) $product->id] }} on demand
-                            @endif
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="field">
-                <label for="supplier_id">Proveedor de esta compra *</label>
-                <select id="supplier_id" name="supplier_id" required>
-                    <option value="">— Selecciona producto primero —</option>
-                </select>
-            </div>
-        </div>
-        <div class="grid-3">
-            <div class="field">
-                <label for="quantity">Cantidad *</label>
-                <input id="quantity" type="number" min="1" name="quantity" value="{{ old('quantity') }}" required>
-            </div>
-            <div class="field">
-                <label for="purchase_price">Precio de compra (USD) *</label>
-                <input id="purchase_price" type="number" min="0" step="0.01" name="purchase_price" value="{{ old('purchase_price') }}" required>
-            </div>
-            <div class="field">
-                <label for="received_at">Fecha de recepción *</label>
-                <input id="received_at" type="date" name="received_at" value="{{ old('received_at', now()->toDateString()) }}" required>
-            </div>
-        </div>
-        <div class="grid-2">
-            <div class="field">
-                <label for="lot_number">Número de lote (opcional)</label>
-                <input id="lot_number" type="text" name="lot_number" value="{{ old('lot_number') }}" placeholder="Se genera automático si lo dejas vacío">
-            </div>
-            <div class="field">
-                <label for="invoice_reference">Factura / referencia</label>
-                <input id="invoice_reference" type="text" name="invoice_reference" value="{{ old('invoice_reference') }}">
-            </div>
-        </div>
-        <div class="field">
-            <label for="notes">Notas</label>
-            <textarea id="notes" name="notes">{{ old('notes') }}</textarea>
-        </div>
-        <button class="btn" type="submit">Registrar entrada</button>
     </form>
 </div>
 

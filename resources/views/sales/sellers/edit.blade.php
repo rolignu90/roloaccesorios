@@ -3,21 +3,22 @@
 @section('title', 'Editar vendedor')
 
 @section('content')
-<div class="topbar">
-    <h1>Editar vendedor</h1>
-    <a class="btn btn-secondary" href="{{ route('sales.sellers.index') }}">Volver</a>
-</div>
+<x-page-header title="Editar vendedor" :subtitle="$seller->code.' · '.$seller->name" :back="route('sales.sellers.index')" backLabel="Vendedores" />
+
 <div class="card">
     <form method="POST" action="{{ route('sales.sellers.update', $seller) }}">
         @csrf
         @method('PUT')
         @include('sales.sellers._form', ['seller' => $seller, 'codeReadonly' => true, 'customers' => $customers ?? collect()])
-        <button class="btn" type="submit">Actualizar</button>
+        <div class="form-actions">
+            <a class="btn btn-ghost" href="{{ route('sales.sellers.index') }}">Cancelar</a>
+            <button class="btn" type="submit">Actualizar</button>
+        </div>
     </form>
-    <form method="POST" action="{{ route('sales.sellers.destroy', $seller) }}" style="margin-top:1rem" onsubmit="return confirm('Si tiene ventas se desactivará. ¿Continuar?')">
+    <form class="mt-4 text-right" method="POST" action="{{ route('sales.sellers.destroy', $seller) }}" onsubmit="return confirm('Si tiene ventas se desactivará. ¿Continuar?')">
         @csrf
         @method('DELETE')
-        <button class="btn btn-danger" type="submit">Eliminar / desactivar</button>
+        <button class="btn btn-danger-outline btn-sm" type="submit">Eliminar / desactivar</button>
     </form>
 </div>
 @endsection

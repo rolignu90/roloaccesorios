@@ -217,6 +217,35 @@ class LogisticsShipmentService
         return $shipment->fresh();
     }
 
+    /**
+     * Borrador sin guardar: mismos datos de la orden, fecha de hoy, sin guía ni estado del courier.
+     */
+    public function duplicateDraft(LogisticsShipment $shipment): LogisticsShipment
+    {
+        $draft = $shipment->replicate([
+            'number',
+            'status',
+            'status_changed_at',
+            'sistrack_status',
+            'sistrack_external_id',
+            'sistrack_order_id',
+            'sistrack_recipient_id',
+            'sistrack_last_attempt_at',
+            'sistrack_last_error',
+            'sistrack_shipping_status',
+            'sistrack_status_synced_at',
+            'courier_provider',
+            'courier_tracking_code',
+            'courier_tracking_url',
+            'voided_at',
+            'voided_by_user_id',
+            'created_by_user_id',
+        ]);
+        $draft->shipped_at = now();
+
+        return $draft;
+    }
+
     public function nextNumber(): string
     {
         $prefix = 'ENV-'.now()->format('Ymd').'-';

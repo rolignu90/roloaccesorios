@@ -84,6 +84,9 @@ class Navigation
                 self::item('Estados de cuenta', [self::tab('Estados de cuenta', 'accounting.statements', ['accounting.statements*'], ['accounting.view'])]),
                 self::item('Gastos', [self::tab('Gastos', 'costs.expenses.index', ['costs.expenses.*'], ['expenses.manage'])]),
             ]],
+            ['label' => 'Asistente', 'items' => [
+                self::item('Asistente IA', [self::tab('Asistente IA', 'assistant.index', ['assistant.*'], ['assistant.use'])]),
+            ]],
             ['label' => 'Configuración', 'items' => [
                 self::item('Usuarios', [
                     self::tab('Usuarios', 'settings.users.index', ['settings.users.*'], ['settings.users']),

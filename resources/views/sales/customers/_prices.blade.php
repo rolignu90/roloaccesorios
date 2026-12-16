@@ -16,65 +16,73 @@
     })->all();
 @endphp
 
-<div class="card" style="margin-top:1rem;border:2px solid var(--signal)">
-    <div class="topbar" style="margin-bottom:.75rem">
+<section class="card card-flush kpi-accent mt-4" aria-labelledby="customer-prices-title">
+    <div class="card-header">
         <div>
-            <h2 style="margin:0;font-size:1.15rem">Precios especiales por producto</h2>
-            <p class="muted" style="margin:.35rem 0 0">
+            <h2 id="customer-prices-title">Precios especiales por producto</h2>
+            <p class="small muted m-0">
                 Define tramos por cantidad para este cliente (ej. desde 1, 3, 6, 9…).
                 En ventas y consignaciones se aplica automáticamente el tramo según la cantidad.
             </p>
         </div>
     </div>
 
-    <table>
+    <x-table>
         <thead>
             <tr>
                 <th>Producto</th>
-                <th>Tramos</th>
-                <th></th>
+                <th title="Precio unitario con IVA desde la cantidad indicada">Tramos (precio c/IVA)</th>
+                <th><span class="sr-only">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
             @forelse ($priceGroups as $group)
                 <tr>
-                    <td>{{ $group['product']?->code }} — {{ $group['product']?->name }}</td>
                     <td>
-                        @foreach ($group['tiers'] as $tier)
-                            <span class="badge" style="margin:.15rem">
-                                ≥ {{ $tier->min_quantity }} → {{ money($tier->unitPriceWithVat()) }}
-                            </span>
-                        @endforeach
+                        <span class="cell-title">{{ $group['product']?->name }}</span>
+                        <span class="cell-sub mono">{{ $group['product']?->code }}</span>
                     </td>
-                    <td style="white-space:nowrap">
-                        <button
-                            type="button"
-                            class="btn-link"
-                            style="border:0;background:transparent;cursor:pointer;margin-right:.75rem"
-                            data-edit-product-prices
-                            data-product-id="{{ $group['product']->id }}"
-                        >Editar</button>
-                        <form method="POST" action="{{ route('sales.customers.prices.destroy', [$customer, $group['product']]) }}" onsubmit="return confirm('¿Eliminar precios de este producto para el cliente?')" style="display:inline">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="btn-link" style="color:var(--danger);border:0;background:transparent;cursor:pointer">Quitar</button>
-                        </form>
+                    <td>
+                        <div class="cluster">
+                            @foreach ($group['tiers'] as $tier)
+                                <x-badge plain class="tabular">
+                                    ≥ {{ $tier->min_quantity }} → {{ money($tier->unitPriceWithVat()) }}
+                                </x-badge>
+                            @endforeach
+                        </div>
+                    </td>
+                    <td class="actions-cell">
+                        <div class="cluster" style="justify-content:flex-end">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-secondary"
+                                data-edit-product-prices
+                                data-product-id="{{ $group['product']->id }}"
+                            >Editar</button>
+                            <form method="POST" action="{{ route('sales.customers.prices.destroy', [$customer, $group['product']]) }}" onsubmit="return confirm('¿Eliminar precios de este producto para el cliente?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-sm btn-danger-outline">Quitar</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="3" class="muted">Aún no hay precios especiales. Usa el formulario de abajo. Si no defines nada, se usa mayoreo del producto o precio de venta.</td></tr>
+                <x-empty :colspan="3" title="Aún no hay precios especiales.">
+                    Usa el formulario de abajo. Si no defines nada, se usa mayoreo del producto o precio de venta.
+                </x-empty>
             @endforelse
         </tbody>
-    </table>
-</div>
+    </x-table>
+</section>
 
-<div class="card" style="margin-top:1rem" id="customer-price-form">
-    <h2 style="margin-top:0;font-size:1.1rem" id="price-form-title">Agregar / actualizar precios de un producto</h2>
-    <p class="muted" id="price-form-help">Ejemplo: desde 1 → $18, desde 3 → $16, desde 6 → $14. Si el producto ya tiene tramos, se reemplazan.</p>
+<section class="card mt-4" id="customer-price-form" aria-labelledby="price-form-title">
+    <h2 id="price-form-title">Agregar / actualizar precios de un producto</h2>
+    <p class="small muted" id="price-form-help">Ejemplo: desde 1 → $18, desde 3 → $16, desde 6 → $14. Si el producto ya tiene tramos, se reemplazan.</p>
     <form method="POST" action="{{ route('sales.customers.prices.sync', $customer) }}" id="price-tiers-form">
         @csrf
         <div class="field">
-            <label for="product_id">Producto *</label>
+            <label for="product_id" class="required">Producto</label>
             <select id="product_id" name="product_id" required>
                 <option value="">— Selecciona —</option>
                 @foreach ($products as $product)
@@ -99,38 +107,38 @@
             @foreach ($oldTiers as $i => $tier)
                 <div class="grid-3" data-tier-row style="align-items:end">
                     <div class="field">
-                        <label>Desde cantidad *</label>
+                        <label class="required">Desde cantidad</label>
                         <input type="number" min="1" name="tiers[{{ $i }}][min_quantity]" value="{{ $tier['min_quantity'] ?? 1 }}" required>
                     </div>
                     <div class="field">
-                        <label>Precio unitario c/IVA *</label>
+                        <label class="required">Precio unitario c/IVA</label>
                         <input type="number" min="0" step="0.01" name="tiers[{{ $i }}][unit_price_with_vat]" value="{{ $tier['unit_price_with_vat'] ?? '' }}" required>
                     </div>
-                    <div class="field" style="display:flex;align-items:flex-end;padding-bottom:.4rem">
-                        <button type="button" class="btn-link remove-tier" style="color:var(--danger);border:0;background:transparent;cursor:pointer">Quitar tramo</button>
+                    <div class="field">
+                        <button type="button" class="btn btn-sm btn-danger-outline remove-tier">Quitar tramo</button>
                     </div>
                 </div>
             @endforeach
         </div>
-        <div class="actions" style="margin-bottom:1rem">
+        <div class="form-actions">
             <button type="button" class="btn btn-secondary" id="add-tier">Agregar tramo</button>
             <button type="submit" class="btn" id="price-form-submit">Guardar precios</button>
         </div>
     </form>
-</div>
+</section>
 
 <template id="tier-template">
     <div class="grid-3" data-tier-row style="align-items:end">
         <div class="field">
-            <label>Desde cantidad *</label>
+            <label class="required">Desde cantidad</label>
             <input type="number" min="1" name="tiers[__INDEX__][min_quantity]" value="1" required>
         </div>
         <div class="field">
-            <label>Precio unitario c/IVA *</label>
+            <label class="required">Precio unitario c/IVA</label>
             <input type="number" min="0" step="0.01" name="tiers[__INDEX__][unit_price_with_vat]" value="" required>
         </div>
-        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:.4rem">
-            <button type="button" class="btn-link remove-tier" style="color:var(--danger);border:0;background:transparent;cursor:pointer">Quitar tramo</button>
+        <div class="field">
+            <button type="button" class="btn btn-sm btn-danger-outline remove-tier">Quitar tramo</button>
         </div>
     </div>
 </template>

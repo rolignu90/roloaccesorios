@@ -16,346 +16,349 @@
         ->all();
 @endphp
 
-<div class="topbar">
-    <div>
-        <h1>Nueva venta</h1>
-        <p class="muted">Número tentativo: <span id="next-sale-number">{{ $nextNumber }}</span> · Precios con IVA incluido ({{ number_format($vatRate * 100, 0) }}%)</p>
-    </div>
-    <a class="btn btn-secondary" href="{{ route('sales.sales.index') }}">Volver</a>
-</div>
+<x-page-header title="Nueva venta" :back="route('sales.sales.index')" backLabel="Ventas">
+    <p class="page-header-sub">Número tentativo: <strong class="tabular" id="next-sale-number">{{ $nextNumber }}</strong> · Precios con IVA incluido ({{ number_format($vatRate * 100, 0) }}%)</p>
+</x-page-header>
 
-<div class="card">
-    <form method="POST" action="{{ route('sales.sales.store') }}" id="sale-form">
-        @csrf
+<form method="POST" action="{{ route('sales.sales.store') }}" id="sale-form">
+    @csrf
 
-        <div class="field" style="margin-bottom:1rem">
-            <label>Cliente</label>
-            <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-top:.4rem">
-                <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
-                    <input type="radio" name="customer_mode" value="existing" @checked($customerMode === 'existing') data-customer-mode>
-                    Cliente existente
-                </label>
-                <label style="display:flex;align-items:center;gap:.4rem;font-weight:500">
-                    <input type="radio" name="customer_mode" value="new" @checked($customerMode === 'new') data-customer-mode>
-                    Crear cliente nuevo
-                </label>
-            </div>
-            <p class="muted" style="margin:.4rem 0 0">Si no existe, créalo aquí: el código (CLI-####) se asigna solo.</p>
-        </div>
+    <div class="grid-main-side">
+        <div class="stack">
+            <section class="card" aria-labelledby="sale-customer-title">
+                <div class="card-header"><h2 id="sale-customer-title">Cliente</h2></div>
 
-        <div id="existing-customer-panel" class="field" @style(['display:none' => $customerMode === 'new'])>
-            <label for="customer_id">Cliente *</label>
-            <select id="customer_id" name="customer_id" data-placeholder="Buscar cliente…">
-                <option value="">— Selecciona —</option>
-                @foreach ($customers as $customer)
-                    <option
-                        value="{{ $customer->id }}"
-                        data-phone="{{ $customer->normalizedPhone() }}"
-                        @selected(old('customer_id', request('customer_id')) == $customer->id)
-                        @if (isset($returnRiskByCustomer[(string) $customer->id]))
-                            data-has-returns="1"
-                        @endif
-                    >
-                        {{ $customer->code }} — {{ $customer->name }}
-                        @if (isset($returnRiskByCustomer[(string) $customer->id]))
-                            · ⚠ devolución
-                        @endif
-                    </option>
-                @endforeach
-            </select>
-            <div
-                id="return-risk-alert-existing"
-                class="flash"
-                style="display:none;background:#fef2f2;color:#991b1b;border-color:#fecaca;margin-top:.55rem;margin-bottom:0"
-                role="alert"
-            ></div>
-            <div
-                id="open-sale-alert-existing"
-                class="flash"
-                style="display:none;background:#fffbeb;color:#92400e;border-color:#fde68a;margin-top:.55rem;margin-bottom:0"
-                role="alert"
-            ></div>
-            <p id="return-risk-phone-existing" class="muted" style="display:none;margin:.4rem 0 0;font-size:.85rem"></p>
-        </div>
-
-        <div id="new-customer-panel" class="card" style="margin:0 0 1rem;padding:1rem;background:#f9fafb;@if($customerMode !== 'new') display:none @endif">
-            <strong style="display:block;margin-bottom:.75rem">Datos del nuevo cliente</strong>
-            @include('sales.customers._form', [
-                'namePrefix' => 'new_customer',
-                'customer' => null,
-                'forceEmptyName' => true,
-                'showCode' => true,
-                'showActive' => false,
-                'compact' => true,
-                'nextCode' => \App\Models\Customer::nextCode(),
-                'phoneAlertId' => 'return-risk-alert-new',
-                'phoneDuplicateAlertId' => 'open-sale-alert-new',
-                'phonePrefillHintId' => 'phone-prefill-hint',
-                'phoneRequired' => true,
-            ])
-        </div>
-
-        <div class="grid-2">
-            <div class="field">
-                <label for="sold_at">Fecha *</label>
-                <input id="sold_at" type="datetime-local" name="sold_at" value="{{ old('sold_at', now()->format('Y-m-d\\TH:i')) }}" required>
-            </div>
-            <div class="field">
-                <label for="seller_id">Vendedor *</label>
-                <select id="seller_id" name="seller_id" required data-placeholder="Buscar vendedor…">
-                    <option value="">— Selecciona —</option>
-                    @forelse ($sellers as $seller)
-                        <option
-                            value="{{ $seller->id }}"
-                            data-next-number="{{ $seller->next_sale_number }}"
-                            @selected(old('seller_id', request('seller_id', auth()->user()->seller_id)) == $seller->id)
-                        >
-                            {{ $seller->sale_prefix ?: 'V-' }} {{ $seller->code }} — {{ $seller->name }}
-                        </option>
-                    @empty
-                        <option value="" disabled>No hay vendedores activos</option>
-                    @endforelse
-                </select>
-                <p class="muted" style="margin:.35rem 0 0">Puedes cambiar el vendedor antes de guardar; el número de venta se actualiza arriba.</p>
-                @if ($sellers->isEmpty())
-                    <p class="muted" style="margin:.35rem 0 0">
-                        <a href="{{ route('sales.sellers.create') }}">Crea un vendedor</a> antes de registrar la venta.
-                    </p>
-                @endif
-            </div>
-        </div>
-
-        <div class="field">
-            <label for="payment_method">Método de pago *</label>
-            <select id="payment_method" name="payment_method" required>
-                @foreach ($paymentMethods as $key => $label)
-                    <option value="{{ $key }}" @selected(old('payment_method', request('payment_method', 'cash')) === $key)>{{ $label }}</option>
-                @endforeach
-            </select>
-        </div>
-
-        <div class="card" style="margin:1rem 0;padding:1rem;background:#f9fafb">
-            <div class="topbar" style="margin-bottom:.75rem">
-                <strong>Productos y combos</strong>
-                <button type="button" class="btn btn-secondary" id="add-item-row">Agregar línea</button>
-            </div>
-            <p class="muted" style="margin:0 0 1rem">El mismo listado incluye productos y combos. Si eliges un combo, se expanden sus ítems; en la primera línea puedes cambiar el combo, la <strong>cantidad de combos</strong> o elegir un producto.</p>
-
-            @if (($quickPickProducts ?? collect())->isNotEmpty())
-                <div style="margin:0 0 1rem;padding:.85rem 1rem;border:1px dashed #cbd5e1;border-radius:10px;background:#fff">
-                    <div style="display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap;align-items:baseline;margin-bottom:.65rem">
-                        <strong style="font-size:.95rem">Acceso rápido</strong>
-                        <span class="muted" style="font-size:.8rem">Favoritos, combos y productos más vendidos. Un clic agrega la línea.</span>
+                <div class="field">
+                    <div class="cluster" role="radiogroup" aria-labelledby="sale-customer-title">
+                        <label class="check">
+                            <input type="radio" name="customer_mode" value="existing" @checked($customerMode === 'existing') data-customer-mode>
+                            Cliente existente
+                        </label>
+                        <label class="check">
+                            <input type="radio" name="customer_mode" value="new" @checked($customerMode === 'new') data-customer-mode>
+                            Crear cliente nuevo
+                        </label>
                     </div>
-                    <div id="quick-picks" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.5rem">
-                        @foreach ($quickPickProducts as $pick)
-                            @php
-                                $pickStyle = match ($pick->kind) {
-                                    'favorite' => 'border-color:#f59e0b;background:#fffbeb;',
-                                    'combo' => 'border-color:#6366f1;background:#eef2ff;',
-                                    default => '',
-                                };
-                            @endphp
-                            <button
-                                type="button"
-                                class="btn btn-secondary"
-                                data-quick-pick="{{ $pick->value }}"
-                                style="
-                                    display:flex;flex-direction:column;align-items:flex-start;gap:.15rem;
-                                    text-align:left;height:auto;white-space:normal;line-height:1.25;
-                                    padding:.55rem .7rem;font-size:.82rem;
-                                    {{ $pickStyle }}
-                                "
+                    <span class="field-hint">Si no existe, créalo aquí: el código (CLI-####) se asigna solo.</span>
+                </div>
+
+                <div id="existing-customer-panel" class="field mb-0" @style(['display:none' => $customerMode === 'new'])>
+                    <label for="customer_id" class="required">Cliente</label>
+                    <select id="customer_id" name="customer_id" data-placeholder="Buscar cliente…">
+                        <option value="">— Selecciona —</option>
+                        @foreach ($customers as $customer)
+                            <option
+                                value="{{ $customer->id }}"
+                                data-phone="{{ $customer->normalizedPhone() }}"
+                                @selected(old('customer_id', request('customer_id')) == $customer->id)
+                                @if (isset($returnRiskByCustomer[(string) $customer->id]))
+                                    data-has-returns="1"
+                                @endif
                             >
-                                <span style="display:flex;align-items:center;gap:.35rem;font-weight:700;flex-wrap:wrap">
-                                    @if ($pick->kind === 'favorite')
-                                        <span aria-hidden="true">★</span>
-                                    @elseif ($pick->kind === 'combo')
-                                        <span style="font-size:.7rem;font-weight:700;color:#4338ca;background:#c7d2fe;border-radius:999px;padding:.1rem .4rem">COMBO</span>
-                                    @else
-                                        <span class="muted" aria-hidden="true">#</span>
-                                    @endif
-                                    {{ $pick->code }}
-                                    @if ($pick->kind === 'top' && $pick->qty_sold)
-                                        <span class="muted" style="font-weight:500;font-size:.75rem">· {{ $pick->qty_sold }} uds</span>
-                                    @elseif ($pick->kind === 'combo' && $pick->qty_sold)
-                                        <span class="muted" style="font-weight:500;font-size:.75rem">· {{ $pick->qty_sold }} ventas</span>
-                                    @endif
-                                </span>
-                                <span style="font-weight:500;color:#334155">{{ $pick->name }}</span>
-                            </button>
+                                {{ $customer->code }} — {{ $customer->name }}
+                                @if (isset($returnRiskByCustomer[(string) $customer->id]))
+                                    · ⚠ devolución
+                                @endif
+                            </option>
                         @endforeach
+                    </select>
+                    <div id="return-risk-alert-existing" class="alert alert-danger mt-2 mb-0" style="display:none" role="alert"></div>
+                    <div id="open-sale-alert-existing" class="alert alert-warn mt-2 mb-0" style="display:none" role="alert"></div>
+                    <span id="return-risk-phone-existing" class="field-hint" style="display:none"></span>
+                </div>
+
+                <div id="new-customer-panel" class="panel" @style(['display:none' => $customerMode !== 'new'])>
+                    <h3>Datos del nuevo cliente</h3>
+                    @include('sales.customers._form', [
+                        'namePrefix' => 'new_customer',
+                        'customer' => null,
+                        'forceEmptyName' => true,
+                        'showCode' => true,
+                        'showActive' => false,
+                        'compact' => true,
+                        'nextCode' => \App\Models\Customer::nextCode(),
+                        'phoneAlertId' => 'return-risk-alert-new',
+                        'phoneDuplicateAlertId' => 'open-sale-alert-new',
+                        'phonePrefillHintId' => 'phone-prefill-hint',
+                        'phoneRequired' => true,
+                    ])
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="sale-data-title">
+                <div class="card-header"><h2 id="sale-data-title">Venta</h2></div>
+                <div class="grid-3">
+                    <x-field label="Fecha" for="sold_at" required class="mb-0">
+                        <input id="sold_at" type="datetime-local" name="sold_at" value="{{ old('sold_at', now()->format('Y-m-d\\TH:i')) }}" required>
+                    </x-field>
+                    <div class="field mb-0">
+                        <label for="seller_id" class="required">Vendedor</label>
+                        <select id="seller_id" name="seller_id" required data-placeholder="Buscar vendedor…">
+                            <option value="">— Selecciona —</option>
+                            @forelse ($sellers as $seller)
+                                <option
+                                    value="{{ $seller->id }}"
+                                    data-next-number="{{ $seller->next_sale_number }}"
+                                    @selected(old('seller_id', request('seller_id', auth()->user()->seller_id)) == $seller->id)
+                                >
+                                    {{ $seller->sale_prefix ?: 'V-' }} {{ $seller->code }} — {{ $seller->name }}
+                                </option>
+                            @empty
+                                <option value="" disabled>No hay vendedores activos</option>
+                            @endforelse
+                        </select>
+                        <span class="field-hint">Puedes cambiar el vendedor antes de guardar; el número de venta se actualiza arriba.</span>
+                        @if ($sellers->isEmpty())
+                            <span class="field-hint">
+                                <a href="{{ route('sales.sellers.create') }}">Crea un vendedor</a> antes de registrar la venta.
+                            </span>
+                        @endif
+                    </div>
+                    <x-field label="Método de pago" for="payment_method" required class="mb-0">
+                        <select id="payment_method" name="payment_method" required data-no-search>
+                            @foreach ($paymentMethods as $key => $label)
+                                <option value="{{ $key }}" @selected(old('payment_method', request('payment_method', 'cash')) === $key)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="sale-items-title">
+                <div class="card-header">
+                    <h2 id="sale-items-title">Productos y combos</h2>
+                    <button type="button" class="btn btn-sm btn-secondary" id="add-item-row">Agregar línea</button>
+                </div>
+                <p class="muted small">El mismo listado incluye productos y combos. Si eliges un combo, se expanden sus ítems; en la primera línea puedes cambiar el combo, la <strong>cantidad de combos</strong> o elegir un producto.</p>
+
+                @if (($quickPickProducts ?? collect())->isNotEmpty())
+                    <div class="form-section">
+                        <div class="between mb-2">
+                            <span class="eyebrow mb-0">Acceso rápido</span>
+                            <span class="muted text-xs">Favoritos, combos y productos más vendidos. Un clic agrega la línea.</span>
+                        </div>
+                        <div id="quick-picks" class="grid-auto">
+                            @foreach ($quickPickProducts as $pick)
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary btn-sm"
+                                    data-quick-pick="{{ $pick->value }}"
+                                    style="flex-direction:column;align-items:flex-start;white-space:normal;text-align:left"
+                                >
+                                    <span class="cluster">
+                                        @if ($pick->kind === 'favorite')
+                                            <x-badge tone="warn" plain>★ Favorito</x-badge>
+                                        @elseif ($pick->kind === 'combo')
+                                            <x-badge tone="info" plain>Combo</x-badge>
+                                        @else
+                                            <span class="muted" aria-hidden="true">#</span>
+                                        @endif
+                                        <span class="fw-700">{{ $pick->code }}</span>
+                                        @if ($pick->kind === 'top' && $pick->qty_sold)
+                                            <span class="muted text-xs">· {{ $pick->qty_sold }} uds</span>
+                                        @elseif ($pick->kind === 'combo' && $pick->qty_sold)
+                                            <span class="muted text-xs">· {{ $pick->qty_sold }} ventas</span>
+                                        @endif
+                                    </span>
+                                    <span class="muted">{{ $pick->name }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                <div id="item-rows">
+                    @foreach ($oldItems as $index => $item)
+                        <div class="grid-4 item-row form-section" data-row @if(!empty($item['combo_id'])) data-combo-id="{{ $item['combo_id'] }}" @endif>
+                            @if (!empty($item['combo_id']))
+                                <input type="hidden" name="items[{{ $index }}][combo_id]" value="{{ $item['combo_id'] }}">
+                            @endif
+                            <div class="field span-2">
+                                <label>Producto / combo</label>
+                                <select name="items[{{ $index }}][product_id]" data-product required @disabled(!empty($item['combo_id']))>
+                                    @include('sales.sales._catalog_options', [
+                                        'products' => $products,
+                                        'combos' => $combos ?? [],
+                                        'selectedProductId' => $item['product_id'] ?? null,
+                                    ])
+                                </select>
+                                @if (!empty($item['combo_id']))
+                                    <input type="hidden" name="items[{{ $index }}][product_id]" value="{{ $item['product_id'] }}">
+                                    <span class="field-hint">Parte de un combo</span>
+                                @endif
+                            </div>
+                            <div class="field">
+                                <label>Cantidad</label>
+                                <input type="number" min="1" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" data-qty required @readonly(!empty($item['combo_id']))>
+                            </div>
+                            <div class="field">
+                                <label title="Precio unitario con IVA incluido">Precio unit. c/IVA</label>
+                                <input type="number" min="0" step="0.01" name="items[{{ $index }}][unit_price_with_vat]" value="{{ $item['unit_price_with_vat'] ?? '' }}" data-price-input required @readonly(!empty($item['combo_id']))>
+                                <span class="field-hint" data-price-hint>{{ !empty($item['combo_id']) ? 'Precio de combo' : '' }}</span>
+                            </div>
+                            <div class="field">
+                                <label>Desc. %</label>
+                                <input type="number" min="0" max="100" step="0.01" name="items[{{ $index }}][discount_percent]" value="{{ $item['discount_percent'] ?? 0 }}" data-disc-pct @readonly(!empty($item['combo_id']))>
+                            </div>
+                            <div class="field">
+                                <label>Desc. $</label>
+                                <input type="number" min="0" step="0.01" name="items[{{ $index }}][discount_amount]" value="{{ $item['discount_amount'] ?? 0 }}" data-disc-amt @readonly(!empty($item['combo_id']))>
+                            </div>
+                            <div class="field span-2">
+                                <span class="eyebrow mb-1" title="Cantidad × precio c/IVA, menos descuentos de la línea">Línea c/IVA</span>
+                                <div class="between">
+                                    <strong class="tabular" data-line-preview>—</strong>
+                                    <button type="button" class="btn btn-sm btn-danger-outline remove-item-row">Quitar</button>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="sale-shipping-title">
+                <div class="card-header"><h2 id="sale-shipping-title">Envío</h2></div>
+                <div class="grid-3">
+                    <div class="field">
+                        <span class="eyebrow mb-1">Envío</span>
+                        <input type="hidden" name="has_shipping" value="0">
+                        <label class="check mt-2">
+                            <input
+                                type="checkbox"
+                                name="has_shipping"
+                                value="1"
+                                @checked(old('has_shipping', '1') == '1' || old('has_shipping') === true || old('has_shipping') === 1)
+                                data-has-shipping
+                            >
+                            Lleva envío
+                        </label>
+                        <span class="field-hint">Activo por defecto. Desmárcalo si es entrega local / sin courier.</span>
+                    </div>
+                    <div class="field" id="shipping-amount-field">
+                        <label for="shipping_amount">Envío cobrado al cliente</label>
+                        <input
+                            id="shipping_amount"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            name="shipping_amount"
+                            value="{{ old('shipping_amount', number_format($defaultShipping ?? 3, 2, '.', '')) }}"
+                            data-shipping-input
+                        >
+                        <span class="field-hint">Puede ser distinto al costo de la empresa. Si hay producto con envío gratis, queda en $0.</span>
+                    </div>
+                    <div class="field" id="shipping-carrier-field">
+                        <label for="shipping_carrier_id" class="required">Empresa de envío</label>
+                        @php
+                            $selectedCarrierId = old(
+                                'shipping_carrier_id',
+                                request('shipping_carrier_id', $defaultShippingCarrierId ?? null)
+                            );
+                        @endphp
+                        <select id="shipping_carrier_id" name="shipping_carrier_id" data-shipping-carrier>
+                            <option value="">— Selecciona —</option>
+                            @forelse ($shippingCarriers ?? [] as $carrier)
+                                <option
+                                    value="{{ $carrier->id }}"
+                                    data-shipping-cost="{{ number_format((float) $carrier->shipping_cost, 2, '.', '') }}"
+                                    data-commission-type="{{ $carrier->commission_type }}"
+                                    data-commission-value="{{ number_format((float) $carrier->commission_value, 4, '.', '') }}"
+                                    @selected((string) $selectedCarrierId === (string) $carrier->id)
+                                >
+                                    {{ $carrier->name }} — {{ $carrier->rateSummary() }}
+                                </option>
+                            @empty
+                                <option value="" disabled>No hay empresas activas</option>
+                            @endforelse
+                        </select>
+                        <span class="field-hint" id="carrier-cost-preview">Tu costo (envío + comisión COD) se calcula al guardar.</span>
+                        @if (($shippingCarriers ?? collect())->isEmpty())
+                            <span class="field-hint">
+                                <a href="{{ route('sales.shipping-carriers.create') }}">Crea una empresa de envío</a> antes de vender con courier.
+                            </span>
+                        @endif
+                    </div>
+                    @php $createType = old('tnt_delivery_type', \App\Support\TntAgencies::TYPE_DOOR); @endphp
+                    <x-field label="Tipo de envío T&T" for="tnt_delivery_type" id="tnt-delivery-type-field">
+                        <select id="tnt_delivery_type" name="tnt_delivery_type" data-tnt-delivery-type data-no-search>
+                            @foreach ($tntDeliveryTypes ?? [] as $type => $label)
+                                <option value="{{ $type }}" @selected($createType === $type)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+                    <div class="field" data-tnt-agency-fields @style(['display:none' => $createType !== \App\Support\TntAgencies::TYPE_AGENCY])>
+                        <label for="tnt_destination_agency_id">Agencia de destino</label>
+                        <input type="hidden" name="tnt_origin_agency_id" value="{{ old('tnt_origin_agency_id', $tntDefaultOriginAgencyId ?? 606) }}">
+                        <select id="tnt_destination_agency_id" name="tnt_destination_agency_id">
+                            <option value="">— Selecciona agencia —</option>
+                            @foreach ($tntAgencies ?? [] as $agency)
+                                <option value="{{ $agency['id'] }}" @selected((string) old('tnt_destination_agency_id') === (string) $agency['id'])>
+                                    {{ $agency['name'] }} ({{ $agency['municipality'] }})
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
-            @endif
 
-            <div id="item-rows">
-                @foreach ($oldItems as $index => $item)
-                    <div class="grid-3 item-row" data-row style="align-items:end" @if(!empty($item['combo_id'])) data-combo-id="{{ $item['combo_id'] }}" @endif>
-                        @if (!empty($item['combo_id']))
-                            <input type="hidden" name="items[{{ $index }}][combo_id]" value="{{ $item['combo_id'] }}">
-                        @endif
-                        <div class="field">
-                            <label>Producto / combo</label>
-                            <select name="items[{{ $index }}][product_id]" data-product required @disabled(!empty($item['combo_id']))>
-                                @include('sales.sales._catalog_options', [
-                                    'products' => $products,
-                                    'combos' => $combos ?? [],
-                                    'selectedProductId' => $item['product_id'] ?? null,
-                                ])
-                            </select>
-                            @if (!empty($item['combo_id']))
-                                <input type="hidden" name="items[{{ $index }}][product_id]" value="{{ $item['product_id'] }}">
-                                <p class="muted" style="margin:.25rem 0 0;font-size:.78rem">Parte de un combo</p>
-                            @endif
-                        </div>
-                        <div class="field">
-                            <label>Cantidad</label>
-                            <input type="number" min="1" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" data-qty required @readonly(!empty($item['combo_id']))>
-                        </div>
-                        <div class="field">
-                            <label>Precio (USD)</label>
-                            <input type="number" min="0" step="0.01" name="items[{{ $index }}][unit_price_with_vat]" value="{{ $item['unit_price_with_vat'] ?? '' }}" data-price-input required @readonly(!empty($item['combo_id']))>
-                            <p class="muted" style="margin:.25rem 0 0;font-size:.78rem" data-price-hint>{{ !empty($item['combo_id']) ? 'Precio de combo' : '' }}</p>
-                        </div>
-                        <div class="field">
-                            <label>Desc. %</label>
-                            <input type="number" min="0" max="100" step="0.01" name="items[{{ $index }}][discount_percent]" value="{{ $item['discount_percent'] ?? 0 }}" data-disc-pct @readonly(!empty($item['combo_id']))>
-                        </div>
-                        <div class="field">
-                            <label>Desc. monto</label>
-                            <input type="number" min="0" step="0.01" name="items[{{ $index }}][discount_amount]" value="{{ $item['discount_amount'] ?? 0 }}" data-disc-amt @readonly(!empty($item['combo_id']))>
-                        </div>
-                        <div class="field" style="display:flex;align-items:flex-end;gap:.75rem;padding-bottom:.4rem">
-                            <span class="muted" data-line-preview>—</span>
-                            <button type="button" class="btn-link remove-item-row" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
-                        </div>
+                <div id="free-shipping-notice" class="alert alert-warn mb-0" style="display:none">
+                    <p>Este producto tiene <strong>envío gratis</strong>. El precio de envío se estableció en <strong>$0.00</strong>.</p>
+                </div>
+            </section>
+
+            <section class="card" aria-labelledby="sale-discount-title">
+                <div class="card-header"><h2 id="sale-discount-title">Descuento global y notas</h2></div>
+                <div class="grid-3">
+                    <x-field label="Descuento global %" for="discount_percent" class="mb-0">
+                        <input id="discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', 0) }}">
+                    </x-field>
+                    <x-field label="Descuento global $" for="discount_amount" hint="Se resta de los productos c/IVA, no del envío." class="mb-0">
+                        <input id="discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', 0) }}">
+                    </x-field>
+                    <x-field label="Notas" for="notes" class="mb-0">
+                        <input id="notes" type="text" name="notes" value="{{ old('notes') }}">
+                    </x-field>
+                </div>
+            </section>
+        </div>
+
+        <aside class="sticky-side" aria-labelledby="sale-summary-title">
+            <section class="card">
+                <div class="card-header"><h2 id="sale-summary-title">Resumen</h2></div>
+                <dl class="summary" id="totals-preview">
+                    <div>
+                        <dt title="Suma de las líneas con IVA, menos el descuento global">Productos c/IVA</dt>
+                        <dd data-products>$0.00</dd>
                     </div>
-                @endforeach
-            </div>
-        </div>
+                    <div>
+                        <dt>IVA incluido</dt>
+                        <dd class="muted" data-vat>$0.00</dd>
+                    </div>
+                    <div>
+                        <dt>Envío cobrado</dt>
+                        <dd data-shipping>$0.00</dd>
+                    </div>
+                    <div class="summary-total">
+                        <dt title="Productos c/IVA + envío cobrado al cliente">Total cobrado</dt>
+                        <dd data-total>$0.00</dd>
+                    </div>
+                </dl>
 
-        <div class="grid-3">
-            <div class="field">
-                <label>Envío</label>
-                <input type="hidden" name="has_shipping" value="0">
-                <label style="display:flex;align-items:center;gap:.55rem;font-weight:500;margin-top:.45rem;cursor:pointer">
-                    <input
-                        type="checkbox"
-                        name="has_shipping"
-                        value="1"
-                        @checked(old('has_shipping', '1') == '1' || old('has_shipping') === true || old('has_shipping') === 1)
-                        data-has-shipping
-                    >
-                    Lleva envío
-                </label>
-                <p class="muted" style="margin:.35rem 0 0">Activo por defecto. Desmárcalo si es entrega local / sin courier.</p>
-            </div>
-            <div class="field" id="shipping-amount-field">
-                <label for="shipping_amount">Envío cobrado al cliente (USD)</label>
-                <input
-                    id="shipping_amount"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    name="shipping_amount"
-                    value="{{ old('shipping_amount', number_format($defaultShipping ?? 3, 2, '.', '')) }}"
-                    data-shipping-input
-                >
-                <p class="muted" style="margin:.35rem 0 0">Puede ser distinto al costo de la empresa. Si hay producto con envío gratis, queda en $0.</p>
-            </div>
-            <div class="field" id="shipping-carrier-field">
-                <label for="shipping_carrier_id">Empresa de envío *</label>
-                @php
-                    $selectedCarrierId = old(
-                        'shipping_carrier_id',
-                        request('shipping_carrier_id', $defaultShippingCarrierId ?? null)
-                    );
-                @endphp
-                <select id="shipping_carrier_id" name="shipping_carrier_id" data-shipping-carrier>
-                    <option value="">— Selecciona —</option>
-                    @forelse ($shippingCarriers ?? [] as $carrier)
-                        <option
-                            value="{{ $carrier->id }}"
-                            data-shipping-cost="{{ number_format((float) $carrier->shipping_cost, 2, '.', '') }}"
-                            data-commission-type="{{ $carrier->commission_type }}"
-                            data-commission-value="{{ number_format((float) $carrier->commission_value, 4, '.', '') }}"
-                            @selected((string) $selectedCarrierId === (string) $carrier->id)
-                        >
-                            {{ $carrier->name }} — {{ $carrier->rateSummary() }}
-                        </option>
-                    @empty
-                        <option value="" disabled>No hay empresas activas</option>
-                    @endforelse
-                </select>
-                <p class="muted" style="margin:.35rem 0 0" id="carrier-cost-preview">Tu costo (envío + comisión COD) se calcula al guardar.</p>
-                @if (($shippingCarriers ?? collect())->isEmpty())
-                    <p class="muted" style="margin:.35rem 0 0">
-                        <a href="{{ route('sales.shipping-carriers.create') }}">Crea una empresa de envío</a> antes de vender con courier.
-                    </p>
-                @endif
-            </div>
-            <div class="field" id="tnt-delivery-type-field">
-                <label for="tnt_delivery_type">Tipo de envío T&amp;T</label>
-                @php $createType = old('tnt_delivery_type', \App\Support\TntAgencies::TYPE_DOOR); @endphp
-                <select id="tnt_delivery_type" name="tnt_delivery_type" data-tnt-delivery-type>
-                    @foreach ($tntDeliveryTypes ?? [] as $type => $label)
-                        <option value="{{ $type }}" @selected($createType === $type)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="field" data-tnt-agency-fields style="{{ $createType === \App\Support\TntAgencies::TYPE_AGENCY ? '' : 'display:none' }}">
-                <label for="tnt_destination_agency_id">Agencia de destino</label>
-                <input type="hidden" name="tnt_origin_agency_id" value="{{ old('tnt_origin_agency_id', $tntDefaultOriginAgencyId ?? 606) }}">
-                <select id="tnt_destination_agency_id" name="tnt_destination_agency_id">
-                    <option value="">— Selecciona agencia —</option>
-                    @foreach ($tntAgencies ?? [] as $agency)
-                        <option value="{{ $agency['id'] }}" @selected((string) old('tnt_destination_agency_id') === (string) $agency['id'])>
-                            {{ $agency['name'] }} ({{ $agency['municipality'] }})
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="field">
-                <label for="discount_percent">Descuento global %</label>
-                <input id="discount_percent" type="number" min="0" max="100" step="0.01" name="discount_percent" value="{{ old('discount_percent', 0) }}">
-            </div>
-            <div class="field">
-                <label for="discount_amount">Descuento global monto (USD)</label>
-                <input id="discount_amount" type="number" min="0" step="0.01" name="discount_amount" value="{{ old('discount_amount', 0) }}">
-            </div>
-        </div>
-        <div class="field">
-            <label for="notes">Notas</label>
-            <input id="notes" type="text" name="notes" value="{{ old('notes') }}">
-        </div>
-
-        <div id="free-shipping-notice" class="flash" style="display:none;background:#fff7ed;color:#9a3412;border-color:#fdba74">
-            Este producto tiene <strong>envío gratis</strong>. El precio de envío se estableció en <strong>$0.00</strong>.
-        </div>
-
-        <div class="meta" id="totals-preview">
-            <div class="card">Productos<strong data-products>$0.00 USD</strong>
-                <div class="muted" style="margin-top:.35rem;font-size:.8rem;font-weight:500">Incluye IVA <span data-vat>$0.00 USD</span></div>
-            </div>
-            <div class="card">Envío<strong data-shipping>$0.00 USD</strong></div>
-            <div class="card">Total<strong data-total>$0.00 USD</strong></div>
-        </div>
-
-        <div class="actions" style="margin-top:1rem;display:flex;gap:.75rem;flex-wrap:wrap">
-            <button class="btn" type="submit" name="after_save" value="show" id="confirm-sale-btn">
-                Confirmar venta
-            </button>
-            <button class="btn btn-secondary" type="submit" name="after_save" value="new" id="confirm-sale-continue-btn">
-                Confirmar y nueva venta
-            </button>
-        </div>
-    </form>
-</div>
+                <div class="form-actions">
+                    <button class="btn w-full" type="submit" name="after_save" value="show" id="confirm-sale-btn">
+                        Confirmar venta
+                    </button>
+                    <button class="btn btn-secondary w-full" type="submit" name="after_save" value="new" id="confirm-sale-continue-btn">
+                        Confirmar y nueva venta
+                    </button>
+                </div>
+            </section>
+        </aside>
+    </div>
+</form>
 
 <template id="item-row-template">
-    <div class="grid-3 item-row" data-row style="align-items:end">
-        <div class="field">
+    <div class="grid-4 item-row form-section" data-row>
+        <div class="field span-2">
             <label>Producto / combo</label>
             <select name="items[__INDEX__][product_id]" data-product required>
                 @include('sales.sales._catalog_options', [
@@ -369,21 +372,24 @@
             <input type="number" min="1" name="items[__INDEX__][quantity]" value="1" data-qty required>
         </div>
         <div class="field">
-            <label>Precio (USD)</label>
+            <label title="Precio unitario con IVA incluido">Precio unit. c/IVA</label>
             <input type="number" min="0" step="0.01" name="items[__INDEX__][unit_price_with_vat]" value="" data-price-input required>
-            <p class="muted" style="margin:.25rem 0 0;font-size:.78rem" data-price-hint></p>
+            <span class="field-hint" data-price-hint></span>
         </div>
         <div class="field">
             <label>Desc. %</label>
             <input type="number" min="0" max="100" step="0.01" name="items[__INDEX__][discount_percent]" value="0" data-disc-pct>
         </div>
         <div class="field">
-            <label>Desc. monto</label>
+            <label>Desc. $</label>
             <input type="number" min="0" step="0.01" name="items[__INDEX__][discount_amount]" value="0" data-disc-amt>
         </div>
-        <div class="field" style="display:flex;align-items:flex-end;gap:.75rem;padding-bottom:.4rem">
-            <span class="muted" data-line-preview>—</span>
-            <button type="button" class="btn-link remove-item-row" style="color:#b91c1c;border:0;background:transparent;cursor:pointer">Quitar</button>
+        <div class="field span-2">
+            <span class="eyebrow mb-1" title="Cantidad × precio c/IVA, menos descuentos de la línea">Línea c/IVA</span>
+            <div class="between">
+                <strong class="tabular" data-line-preview>—</strong>
+                <button type="button" class="btn btn-sm btn-danger-outline remove-item-row">Quitar</button>
+            </div>
         </div>
     </div>
 </template>
@@ -418,7 +424,7 @@
     const openSaleAlertNew = document.getElementById('open-sale-alert-new');
     const returnRiskPhoneExisting = document.getElementById('return-risk-phone-existing');
     const phonePrefillHint = document.getElementById('phone-prefill-hint');
-    const money = (n) => '$' + Number(n || 0).toFixed(2) + ' USD';
+    const money = (n) => window.crmMoney(n);
     let shippingManual = false;
     let lastPrefillPhone = '';
     const hasShippingEnabled = () => !!hasShippingToggle?.checked;
@@ -1239,8 +1245,7 @@
             productSelect.value = `combo:${comboId}`;
             productSelect.insertAdjacentElement('afterend', productHidden);
             const note = document.createElement('p');
-            note.className = 'muted';
-            note.style.cssText = 'margin:.25rem 0 0;font-size:.78rem';
+            note.className = 'field-hint mb-0';
             note.textContent = `Combo: ${comboLabel} · incluye ${line.label}`;
             productField.appendChild(note);
             window.initSearchableSelects?.(productSelect);
@@ -1251,13 +1256,12 @@
             window.destroySearchableSelect?.(productSelect);
             productSelect.remove();
             const labelEl = document.createElement('div');
-            labelEl.style.cssText = 'padding:.55rem 0;font-weight:500';
+            labelEl.className = 'cell-title mt-2';
             labelEl.textContent = line.label;
             productField.appendChild(labelEl);
             productField.appendChild(productHidden);
             const note = document.createElement('p');
-            note.className = 'muted';
-            note.style.cssText = 'margin:.25rem 0 0;font-size:.78rem';
+            note.className = 'field-hint mb-0';
             note.textContent = 'Parte del combo: ' + comboLabel;
             productField.appendChild(note);
         }
@@ -1271,8 +1275,7 @@
             qty.readOnly = false;
             if (qtyLabel) qtyLabel.textContent = 'Cant. combos';
             const qtyNote = document.createElement('p');
-            qtyNote.className = 'muted';
-            qtyNote.style.cssText = 'margin:.25rem 0 0;font-size:.78rem';
+            qtyNote.className = 'field-hint mb-0';
             qtyNote.textContent = `×${row.dataset.componentQty} en esta línea al guardar`;
             qty.closest('.field')?.appendChild(qtyNote);
 
@@ -1373,9 +1376,13 @@
     });
 
     // Boot: después de declarar recalc y helpers.
+    // Product price changes are handled by the delegated 'searchable:change' listener above.
     syncCustomerMode();
-    bindProductPriceHandlers(rows);
-    setTimeout(() => bindProductPriceHandlers(rows), 0);
+    // A shipping amount that is not the default came from the user (form re-shown after a
+    // validation error): keep it instead of letting syncHasShippingUi reset it to the default.
+    if (shippingInput && shippingInput.value !== '' && Number(shippingInput.value) !== Number(defaultShipping)) {
+        shippingManual = true;
+    }
     syncHasShippingUi();
 
     document.getElementById('sale-form')?.addEventListener('submit', (e) => {

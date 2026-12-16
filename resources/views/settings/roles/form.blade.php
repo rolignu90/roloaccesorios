@@ -4,46 +4,48 @@
 
 @section('content')
 @php $selected = old('permissions', $role->permissions ?? []); @endphp
-<div class="topbar">
-    <div><h1>{{ $role->exists ? $role->name : 'Nuevo rol' }}</h1></div>
-    <a class="btn btn-secondary" href="{{ route('settings.roles.index') }}">Volver</a>
-</div>
+<x-page-header :title="$role->exists ? $role->name : 'Nuevo rol'" subtitle="Marca los permisos del rol. “Todos” activa o desactiva el grupo completo." :back="route('settings.roles.index')" back-label="Roles" />
 
 <form method="POST" action="{{ $role->exists ? route('settings.roles.update', $role) : route('settings.roles.store') }}">
     @csrf
     @if ($role->exists) @method('PUT') @endif
 
-    <div class="card" style="margin-bottom:1rem">
+    <div class="card mb-4">
         <div class="grid-2">
-            <div class="field">
-                <label for="name">Nombre *</label>
+            <x-field label="Nombre" for="name" required class="mb-0">
                 <input id="name" type="text" name="name" value="{{ old('name', $role->name) }}" maxlength="80" required>
-            </div>
-            <div class="field">
-                <label for="description">Descripción</label>
+            </x-field>
+            <x-field label="Descripción" for="description" class="mb-0">
                 <input id="description" type="text" name="description" value="{{ old('description', $role->description) }}" maxlength="255">
-            </div>
+            </x-field>
         </div>
     </div>
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1rem;margin-bottom:1rem">
+    <div class="grid-auto mb-4">
         @foreach ($groups as $group => $permissions)
-            <div class="card" style="margin:0">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
-                    <strong>{{ $group }}</strong>
-                    <button type="button" class="btn-link" data-toggle-group>Todos</button>
+            <section class="card m-0" aria-label="{{ $group }}">
+                <div class="between mb-3">
+                    <h2 class="h3 m-0">{{ $group }}</h2>
+                    <button type="button" class="btn-link small" data-toggle-group>Todos</button>
                 </div>
-                @foreach ($permissions as $key => $label)
-                    <label style="display:flex;align-items:flex-start;gap:.5rem;padding:.3rem 0;font-weight:500">
-                        <input type="checkbox" name="permissions[]" value="{{ $key }}" @checked(in_array($key, $selected, true)) style="width:auto;margin-top:.2rem">
-                        <span>{{ $label }}</span>
-                    </label>
-                @endforeach
-            </div>
+                <div class="stack-sm">
+                    @foreach ($permissions as $key => $label)
+                        <div>
+                            <label class="check">
+                                <input type="checkbox" name="permissions[]" value="{{ $key }}" @checked(in_array($key, $selected, true))>
+                                <span>{{ $label }}</span>
+                            </label>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
         @endforeach
     </div>
 
-    <button class="btn" type="submit">{{ $role->exists ? 'Guardar permisos' : 'Crear rol' }}</button>
+    <div class="form-actions">
+        <a class="btn btn-ghost" href="{{ route('settings.roles.index') }}">Cancelar</a>
+        <button class="btn" type="submit">{{ $role->exists ? 'Guardar permisos' : 'Crear rol' }}</button>
+    </div>
 </form>
 
 <script>
