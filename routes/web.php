@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Consignments\ConsignmentController;
 use App\Http\Controllers\Costs\CostDashboardController;
 use App\Http\Controllers\Costs\ExpenseController;
+use App\Http\Controllers\Inventory\CategoryController;
 use App\Http\Controllers\Inventory\ComboController;
 use App\Http\Controllers\Inventory\FreeShippingController;
 use App\Http\Controllers\Inventory\InventoryDashboardController;
@@ -14,9 +15,11 @@ use App\Http\Controllers\Inventory\InventoryMovementController;
 use App\Http\Controllers\Inventory\OnDemandSaleController;
 use App\Http\Controllers\Inventory\ProductBarcodeController;
 use App\Http\Controllers\Inventory\ProductController;
+use App\Http\Controllers\Inventory\ProductFamilyController;
+use App\Http\Controllers\Inventory\ProductImageController;
 use App\Http\Controllers\Inventory\ProductDecisionController;
-use App\Http\Controllers\Inventory\ProductPromoController;
 use App\Http\Controllers\Inventory\ProductLabelController;
+use App\Http\Controllers\Inventory\ProductPromoController;
 use App\Http\Controllers\Inventory\ProductSalesController;
 use App\Http\Controllers\Inventory\StockReceiptController;
 use App\Http\Controllers\Inventory\SupplierController;
@@ -24,21 +27,26 @@ use App\Http\Controllers\Inventory\SupplierPayableController;
 use App\Http\Controllers\Logistics\LogisticsClientController;
 use App\Http\Controllers\Logistics\LogisticsSettlementController;
 use App\Http\Controllers\Logistics\LogisticsShipmentController;
+use App\Http\Controllers\OAuthController;
 use App\Http\Controllers\Sales\CustomerController;
 use App\Http\Controllers\Sales\SaleController;
 use App\Http\Controllers\Sales\SalesControlController;
-use App\Http\Controllers\Sales\WhatsAppImportController;
-use App\Http\Controllers\Sales\WhatsAppInboxController;
-use App\Http\Controllers\Sales\SellerController;
 use App\Http\Controllers\Sales\SellerCommissionController;
+use App\Http\Controllers\Sales\SellerController;
 use App\Http\Controllers\Sales\SellerSettlementController;
 use App\Http\Controllers\Sales\ShippingCarrierController;
+use App\Http\Controllers\Sales\WhatsAppImportController;
+use App\Http\Controllers\Sales\WhatsAppInboxController;
+use App\Http\Controllers\Settings\ExpressInvitationController;
+use App\Http\Controllers\Settings\ExpressStoreController;
+use App\Http\Controllers\Settings\OnlineStoreController;
 use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\StoreController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Store\CashSessionController;
 use App\Http\Controllers\Store\PosController;
 use App\Support\Navigation;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -47,12 +55,24 @@ Route::middleware('guest')->group(function () {
 });
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
+Route::get('.well-known/oauth-protected-resource/{path?}', [OAuthController::class, 'protectedResource'])->where('path', '.*');
+Route::get('.well-known/oauth-authorization-server/{path?}', [OAuthController::class, 'authorizationServer'])->where('path', '.*');
+Route::get('.well-known/openid-configuration', [OAuthController::class, 'authorizationServer']);
+Route::middleware('throttle:30,1')->withoutMiddleware(PreventRequestForgery::class)->group(function () {
+    Route::post('oauth/register', [OAuthController::class, 'register'])->name('oauth.register');
+    Route::post('oauth/token', [OAuthController::class, 'token'])->name('oauth.token');
+});
+
 Route::middleware(['auth', 'account'])->group(function () {
     Route::get('/', fn () => redirect(Navigation::homeUrl(auth()->user())))->name('home');
 
     Route::get('mi-cuenta', [AccountController::class, 'edit'])->name('account.edit');
     Route::put('mi-cuenta/password', [AccountController::class, 'updatePassword'])->name('account.password');
     Route::put('mi-cuenta/pin', [AccountController::class, 'updatePin'])->name('account.pin');
+
+    Route::get('oauth/authorize', [OAuthController::class, 'authorize'])->name('oauth.authorize');
+    Route::post('oauth/authorize', [OAuthController::class, 'approve'])->name('oauth.approve');
+    Route::post('oauth/tokens/{token}/revocar', [OAuthController::class, 'revoke'])->name('oauth.revoke');
 
     Route::prefix('asistente')->name('assistant.')->middleware('permission:assistant.use')->group(function () {
         Route::get('/', [AssistantController::class, 'index'])->name('index');
@@ -83,6 +103,23 @@ Route::middleware(['auth', 'account'])->group(function () {
             Route::get('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
             Route::post('products/{product}/barcodes', [ProductBarcodeController::class, 'store'])->name('products.barcodes.store');
             Route::delete('products/{product}/barcodes/{barcode}', [ProductBarcodeController::class, 'destroy'])->name('products.barcodes.destroy');
+            Route::post('products/{product}/images', [ProductImageController::class, 'store'])->name('products.images.store');
+            Route::post('products/{product}/images/{image}/primary', [ProductImageController::class, 'primary'])->name('products.images.primary');
+            Route::delete('products/{product}/images/{image}', [ProductImageController::class, 'destroy'])->name('products.images.destroy');
+            Route::get('families/create', [ProductFamilyController::class, 'create'])->name('families.create');
+            Route::post('families', [ProductFamilyController::class, 'store'])->name('families.store');
+            Route::put('families/{family}', [ProductFamilyController::class, 'update'])->name('families.update');
+            Route::delete('families/{family}', [ProductFamilyController::class, 'destroy'])->name('families.destroy');
+            Route::post('families/{family}/variants', [ProductFamilyController::class, 'addVariant'])->name('families.variants.store');
+            Route::get('families/{family}/merge', [ProductFamilyController::class, 'merge'])->name('families.merge');
+            Route::post('families/{family}/merge', [ProductFamilyController::class, 'storeMerge'])->name('families.merge.store');
+            Route::delete('families/{family}/products/{product}', [ProductFamilyController::class, 'detach'])->name('families.detach');
+            Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
+            Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');
+            Route::put('categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+            Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+            Route::post('categories/{category}/products', [CategoryController::class, 'assign'])->name('categories.products.store');
+            Route::delete('categories/{category}/products/{product}', [CategoryController::class, 'unassign'])->name('categories.products.destroy');
             Route::resource('combos', ComboController::class)->except(['index', 'show']);
             Route::post('combos/{combo}/duplicate', [ComboController::class, 'duplicate'])->name('combos.duplicate');
             Route::get('free-shipping', [FreeShippingController::class, 'index'])->name('free-shipping.index');
@@ -93,6 +130,8 @@ Route::middleware(['auth', 'account'])->group(function () {
         Route::middleware('permission:inventory.view')->group(function () {
             Route::resource('products', ProductController::class)->only(['index', 'show']);
             Route::resource('combos', ComboController::class)->only(['index', 'show']);
+            Route::get('families', [ProductFamilyController::class, 'index'])->name('families.index');
+            Route::get('families/{family}', [ProductFamilyController::class, 'show'])->name('families.show');
         });
 
         Route::middleware('permission:suppliers.manage')->group(function () {
@@ -257,6 +296,10 @@ Route::middleware(['auth', 'account'])->group(function () {
             ->names('stores')
             ->except(['show', 'destroy'])
             ->middleware('permission:settings.stores');
+        Route::get('tienda-en-linea', [OnlineStoreController::class, 'edit'])->name('online-store.edit')->middleware('permission:settings.stores');
+        Route::put('tienda-en-linea', [OnlineStoreController::class, 'update'])->name('online-store.update')->middleware('permission:settings.stores');
+        Route::get('tienda-en-linea/categorias', [OnlineStoreController::class, 'categories'])->name('online-store.categories')->middleware('permission:settings.stores');
+        Route::patch('tienda-en-linea/categorias/{category}', [OnlineStoreController::class, 'toggleCategory'])->name('online-store.categories.toggle')->middleware('permission:settings.stores');
 
         Route::middleware('permission:settings.users')->group(function () {
             Route::resource('usuarios', UserController::class)
@@ -264,6 +307,24 @@ Route::middleware(['auth', 'account'])->group(function () {
                 ->names('users')
                 ->except(['show', 'destroy']);
             Route::resource('roles', RoleController::class)->except(['show']);
+
+            Route::get('invitaciones-express', [ExpressInvitationController::class, 'index'])->name('express-invitations.index');
+            Route::post('invitaciones-express', [ExpressInvitationController::class, 'store'])->name('express-invitations.store');
+            Route::post('invitaciones-express/{invitation}/anular', [ExpressInvitationController::class, 'revoke'])
+                ->whereNumber('invitation')
+                ->name('express-invitations.revoke');
+
+            Route::prefix('tiendas-express')->name('express-stores.')->whereNumber(['store', 'token', 'user'])->group(function () {
+                Route::get('/', [ExpressStoreController::class, 'index'])->name('index');
+                Route::get('{store}', [ExpressStoreController::class, 'show'])->name('show');
+                Route::put('{store}', [ExpressStoreController::class, 'update'])->name('update');
+                Route::delete('{store}', [ExpressStoreController::class, 'destroy'])->name('destroy');
+                Route::post('{store}/probar', [ExpressStoreController::class, 'verify'])->name('verify');
+                Route::post('{store}/borrar-credenciales', [ExpressStoreController::class, 'clearCredentials'])->name('clear-credentials');
+                Route::post('{store}/apps/{token}/revocar', [ExpressStoreController::class, 'revokeApp'])->name('revoke-app');
+                Route::post('{store}/usuarios/{user}/contrasena', [ExpressStoreController::class, 'resetPassword'])->name('reset-password');
+                Route::post('{store}/soporte', [ExpressStoreController::class, 'support'])->name('support');
+            });
         });
     });
 

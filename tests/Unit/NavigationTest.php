@@ -58,8 +58,8 @@ class NavigationTest extends TestCase
 
         $tabs = Navigation::activeTabs($this->requestFor('inventory.combos.index', $admin));
 
-        $this->assertSame(['Productos', 'Combos', 'Precios masivos', 'Promociones', 'Envío gratis'], array_column($tabs, 'label'));
-        $this->assertSame([false, true, false, false, false], array_column($tabs, 'is_active'));
+        $this->assertSame(['Productos', 'Combos', 'Familias', 'Categorías', 'Precios masivos', 'Promociones', 'Envío gratis'], array_column($tabs, 'label'));
+        $this->assertSame([false, true, false, false, false, false, false], array_column($tabs, 'is_active'));
 
         $this->assertSame([], Navigation::activeTabs($this->requestFor('store.pos', $admin)));
     }
@@ -77,7 +77,7 @@ class NavigationTest extends TestCase
         $this->assertNotContains('Proveedores', $labels);
 
         $productTabs = Navigation::activeTabs($this->requestFor('inventory.combos.index', $cashier));
-        $this->assertSame(['Productos', 'Combos'], array_column($productTabs, 'label'));
+        $this->assertSame(['Productos', 'Combos', 'Familias'], array_column($productTabs, 'label'));
 
         $this->assertSame([], Navigation::sectionsFor($this->userWith([])));
     }

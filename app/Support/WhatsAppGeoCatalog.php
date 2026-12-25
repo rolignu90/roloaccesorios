@@ -16,23 +16,38 @@ class WhatsAppGeoCatalog
             return null;
         }
 
+        $statedDepartment = self::canonicalDepartment($department);
+
         $fromAlias = self::aliasMatch(trim($department.' '.$municipality));
-        if ($fromAlias) {
+        if ($fromAlias && ($statedDepartment === null || $fromAlias['department'] === $statedDepartment)) {
             return $fromAlias;
         }
 
-        $dept = self::canonicalDepartment($department) ?? $department;
-        $muni = self::canonicalMunicipality($dept, $municipality) ?? $municipality;
-
-        if ($dept !== '' && $muni !== '' && ElSalvadorGeo::isValidPair($dept, $muni)) {
-            return ['department' => $dept, 'municipality' => $muni];
+        if ($department !== '' && $statedDepartment === null) {
+            return null;
         }
 
-        if ($muni !== '') {
-            $guessed = self::departmentForMunicipality($muni);
-            if ($guessed && ElSalvadorGeo::isValidPair($guessed, $muni)) {
-                return ['department' => $guessed, 'municipality' => $muni];
+        if ($statedDepartment !== null) {
+            $muni = self::canonicalMunicipality($statedDepartment, $municipality);
+            if ($muni !== null && ElSalvadorGeo::isValidPair($statedDepartment, $muni)) {
+                return ['department' => $statedDepartment, 'municipality' => $muni];
             }
+
+            return null;
+        }
+
+        if ($municipality === '') {
+            return null;
+        }
+
+        $muni = self::canonicalMunicipality('', $municipality);
+        if ($muni === null) {
+            return null;
+        }
+
+        $guessed = self::uniqueDepartmentForMunicipality($muni);
+        if ($guessed && ElSalvadorGeo::isValidPair($guessed, $muni)) {
+            return ['department' => $guessed, 'municipality' => $muni];
         }
 
         return null;
@@ -181,17 +196,23 @@ class WhatsAppGeoCatalog
         return null;
     }
 
-    private static function departmentForMunicipality(string $municipality): ?string
+    private static function uniqueDepartmentForMunicipality(string $municipality): ?string
     {
+        $matches = [];
+
         foreach (ElSalvadorGeo::departments() as $department) {
             foreach ($department['municipalities'] as $row) {
                 if (self::fold($row['name']) === self::fold($municipality)) {
-                    return $department['name'];
+                    $matches[$department['name']] = $department['name'];
                 }
             }
         }
 
-        return null;
+        if (count($matches) !== 1) {
+            return null;
+        }
+
+        return array_values($matches)[0];
     }
 
     private static function containsName(string $haystack, string $name): bool

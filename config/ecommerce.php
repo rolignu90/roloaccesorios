@@ -16,8 +16,8 @@ return [
 
     'seller_code' => env('ECOMMERCE_SELLER_CODE', 'WEB'),
 
-    /** Si false, rechaza pedidos sin stock suficiente (no on-demand). */
-    'allow_on_demand' => filter_var(env('ECOMMERCE_ALLOW_ON_DEMAND', true), FILTER_VALIDATE_BOOL),
+    /** Courier de los pedidos web (1 = Express). */
+    'carrier_id' => (int) env('ECOMMERCE_CARRIER_ID', 1),
 
     'default_shipping_amount' => (float) env(
         'ECOMMERCE_DEFAULT_SHIPPING',

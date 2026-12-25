@@ -45,6 +45,8 @@ class Navigation
                         'inventory.products.edit', 'inventory.products.duplicate', 'inventory.products.export',
                     ], ['inventory.view']),
                     self::tab('Combos', 'inventory.combos.index', ['inventory.combos.*'], ['inventory.view']),
+                    self::tab('Familias', 'inventory.families.index', ['inventory.families.*'], ['inventory.view']),
+                    self::tab('Categorías', 'inventory.categories.index', ['inventory.categories.*'], ['inventory.manage']),
                     self::tab('Precios masivos', 'inventory.products.bulk-prices', ['inventory.products.bulk-prices*'], ['inventory.manage']),
                     self::tab('Promociones', 'inventory.products.bulk-promos', ['inventory.products.bulk-promos*'], ['inventory.manage']),
                     self::tab('Envío gratis', 'inventory.free-shipping.index', ['inventory.free-shipping.*'], ['inventory.manage']),
@@ -93,7 +95,15 @@ class Navigation
                     self::tab('Roles', 'settings.roles.index', ['settings.roles.*'], ['settings.users']),
                 ]),
                 self::item('Tiendas', [self::tab('Tiendas', 'settings.stores.index', ['settings.stores.*'], ['settings.stores'])]),
+                self::item('Tienda en línea', [
+                    self::tab('Datos', 'settings.online-store.edit', ['settings.online-store.edit'], ['settings.stores']),
+                    self::tab('Categorías', 'settings.online-store.categories', ['settings.online-store.categories*'], ['settings.stores']),
+                ]),
                 self::item('Empresas de envío', [self::tab('Empresas de envío', 'sales.shipping-carriers.index', ['sales.shipping-carriers.*'], ['settings.carriers'])]),
+                self::item('Conector Express', [
+                    self::tab('Tiendas', 'settings.express-stores.index', ['settings.express-stores.*'], ['settings.users']),
+                    self::tab('Invitaciones', 'settings.express-invitations.index', ['settings.express-invitations.*'], ['settings.users']),
+                ]),
             ]],
         ];
     }

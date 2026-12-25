@@ -42,19 +42,18 @@ Variables en el `.env` del servidor:
 AGENT_MCP_TOKEN=<token largo aleatorio, p. ej. openssl rand -hex 32>
 ```
 
-Sin token el endpoint responde 503. Cambiar el token revoca a todos los clientes al instante (`php artisan config:clear` si hay caché de config).
+Hay dos formas de entrar:
 
-URL: `https://ventas.roloaccesorios.com/api/mcp`. El token va en `Authorization: Bearer <token>` o, para clientes que no permiten encabezados, en la ruta: `/api/mcp/<token>`. Esa URL equivale a una contraseña: no la compartas ni la pegues en chats.
+- **OAuth (Claude, ChatGPT):** la URL es `https://ventas.roloaccesorios.com/api/mcp`, sin token. Al tocar *Conectar*, la app abre el login del CRM; el usuario entra y autoriza. Las herramientas respetan los permisos de ese usuario (necesita `assistant.use` o ser admin). Access token de 24 h, refresh de 90 días con rotación. Cada usuario ve y revoca sus conexiones en **Asistente IA → Apps conectadas**. Sin credenciales, `/api/mcp` responde 401 con `WWW-Authenticate: Bearer resource_metadata=…` para que el cliente descubra `/.well-known/oauth-protected-resource/api/mcp` y `/.well-known/oauth-authorization-server` (registro dinámico en `/oauth/register`, PKCE S256 obligatorio).
+- **Token fijo (Cursor, scripts, conectores "sin inicio de sesión"):** `AGENT_MCP_TOKEN` en `Authorization: Bearer <token>` o en la ruta `/api/mcp/<token>`. Ojo: Claude fija el tipo de autenticación al crear el conector; uno creado "sin inicio de sesión" rechaza un 401, y uno con OAuth necesita la URL sin token. Actúa como administrador (no hay usuario), así que solo debe tenerlo el dueño. Cambiarlo revoca a esos clientes al instante (`php artisan config:clear` si hay caché de config). Si queda vacío, solo funciona OAuth.
 
 Protocolo: MCP Streamable HTTP sin sesión, respuestas JSON (`initialize`, `tools/list`, `tools/call`, `ping`). Las instrucciones de negocio (Express por defecto, lote corto de Fatima, precio de catálogo…) van en `initialize.instructions` y vienen de `App\Agent\AgentInstructions`.
 
-Todo lo que se hace por MCP actúa como administrador (no hay usuario). Por eso el token debe tenerlo solo el dueño.
-
 ### Claude (claude.ai / app de escritorio / móvil)
-Configuración → Conectores → Agregar conector personalizado → URL `https://ventas.roloaccesorios.com/api/mcp/<token>`. Deja OAuth vacío. Queda disponible en la app del teléfono también.
+Configuración → Conectores → Agregar conector personalizado → URL `https://ventas.roloaccesorios.com/api/mcp` (sin token, OAuth vacío) → *Conectar* → login del CRM → *Autorizar*. Queda disponible en la app del teléfono también.
 
 ### ChatGPT
-Configuración → Conectores (modo desarrollador) → Crear → URL `https://ventas.roloaccesorios.com/api/mcp/<token>`, autenticación: ninguna.
+Configuración → Conectores (modo desarrollador) → Crear → URL `https://ventas.roloaccesorios.com/api/mcp`, autenticación: OAuth.
 
 ### Cursor (cualquier máquina)
 `~/.cursor/mcp.json`:

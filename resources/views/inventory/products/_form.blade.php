@@ -8,6 +8,7 @@
     if (empty($existingSuppliers)) {
         $existingSuppliers = [['supplier_id' => '', 'purchase_price' => '', 'is_preferred' => true]];
     }
+    $currentCategory = (int) old('category_id', $product?->category_id);
 @endphp
 
 <section class="form-section" aria-labelledby="pf-basic">
@@ -29,6 +30,19 @@
         </x-field>
         <x-field label="Peso (kg)" for="weight" hint="Para etiquetas de envío.">
             <input id="weight" type="number" min="0" step="0.001" name="weight" value="{{ old('weight', $product?->weight) }}" placeholder="0.250">
+        </x-field>
+        <x-field label="Categoría (tienda)" for="category_id" :hint="$product?->product_family_id ? 'Se aplica a todas las variantes de la familia.' : null">
+            <select id="category_id" name="category_id">
+                <option value="">Sin categoría</option>
+                @foreach ($categories ?? [] as $root)
+                    <optgroup label="{{ $root->name }}{{ $root->is_active ? '' : ' (oculta en tienda)' }}">
+                        <option value="{{ $root->id }}" @selected($currentCategory === $root->id)>{{ $root->name }} (general)</option>
+                        @foreach ($root->children as $child)
+                            <option value="{{ $child->id }}" @selected($currentCategory === $child->id)>{{ $child->name }}{{ $child->is_active ? '' : ' (oculta)' }}</option>
+                        @endforeach
+                    </optgroup>
+                @endforeach
+            </select>
         </x-field>
     </div>
     <div class="cluster">
@@ -170,6 +184,12 @@
         </fieldset>
     @endforeach
     </div>
+    @if ($product?->exists && $product->family)
+        <label class="check mt-3">
+            <input type="checkbox" name="promo_family" value="1" @checked(old('promo_family'))>
+            Aplicar estas promociones a todas las variantes de «{{ $product->family->name }}»
+        </label>
+    @endif
 </section>
 
 <section class="form-section" aria-labelledby="pf-suppliers">

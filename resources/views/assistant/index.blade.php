@@ -100,6 +100,30 @@
         </div>
     </form>
 </div>
+
+<div class="card card-flush mt-4">
+    <div class="card-header"><h2>Apps conectadas</h2></div>
+    <x-table class="table-compact">
+        <thead><tr><th>App</th><th>Conectada</th><th>Último uso</th><th></th></tr></thead>
+        <tbody>
+            @forelse ($connections as $connection)
+                <tr>
+                    <td>{{ $connection->client?->name ?: 'App MCP' }}</td>
+                    <td>{{ $connection->created_at->format('d/m/Y H:i') }}</td>
+                    <td>{{ $connection->last_used_at?->format('d/m/Y H:i') ?? '—' }}</td>
+                    <td class="actions-cell">
+                        <form method="POST" action="{{ route('oauth.revoke', $connection) }}">
+                            @csrf
+                            <button class="btn btn-sm btn-danger-outline" type="submit">Revocar</button>
+                        </form>
+                    </td>
+                </tr>
+            @empty
+                <x-empty :colspan="4" title="Sin apps conectadas">Agrega el conector en Claude o ChatGPT con la URL https://ventas.roloaccesorios.com/api/mcp e inicia sesión con tu usuario del CRM.</x-empty>
+            @endforelse
+        </tbody>
+    </x-table>
+</div>
 @endsection
 
 @push('scripts')

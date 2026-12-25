@@ -43,4 +43,9 @@ return [
         'url' => env('POS_AGENT_URL', 'http://localhost:17777'),
     ],
 
+    'express_conector' => [
+        'url' => env('EXPRESS_CONECTOR_URL', 'https://express.roloaccesorios.com'),
+        'key' => env('EXPRESS_CONECTOR_KEY'),
+    ],
+
 ];

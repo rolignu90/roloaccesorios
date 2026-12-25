@@ -8,6 +8,8 @@ return [
      */
     'mcp_token' => env('AGENT_MCP_TOKEN'),
 
+    'mcp_debug' => (bool) env('AGENT_MCP_DEBUG', false),
+
     /** Minutos que vive una acción preparada antes de confirmarse. */
     'confirmation_ttl_minutes' => (int) env('AGENT_CONFIRMATION_TTL', 30),
 

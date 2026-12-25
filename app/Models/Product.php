@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -12,8 +14,11 @@ class Product extends Model
     use HasFactory;
 
     protected $fillable = [
+        'product_family_id',
+        'category_id',
         'code',
         'name',
+        'variant',
         'description',
         'unit',
         'weight',
@@ -75,6 +80,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
+            'product_family_id' => 'integer',
             'sale_price_without_vat' => 'decimal:2',
             'wholesale_price_without_vat' => 'decimal:2',
             'promo_value' => 'decimal:2',
@@ -94,6 +100,39 @@ class Product extends Model
         ];
     }
 
+    public function family(): BelongsTo
+    {
+        return $this->belongsTo(ProductFamily::class, 'product_family_id');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Productos que la tienda en línea puede mostrar: activos y sin una categoría (o su principal) desactivada.
+     */
+    public function scopeVisibleInStore(Builder $query): Builder
+    {
+        return $query->where('is_active', true)
+            ->where(fn (Builder $q) => $q->whereNull('category_id')
+                ->orWhereHas('category', fn (Builder $c) => $c->where('is_active', true)
+                    ->where(fn (Builder $p) => $p->whereNull('parent_id')
+                        ->orWhereHas('parent', fn (Builder $parent) => $parent->where('is_active', true)))));
+    }
+
+    /**
+     * La categoría es de la ficha de tienda: todas las variantes de una familia van juntas.
+     */
+    public function assignCategory(?int $categoryId): int
+    {
+        return static::query()
+            ->where(fn ($q) => $q->whereKey($this->id)
+                ->when($this->product_family_id, fn ($q) => $q->orWhere('product_family_id', $this->product_family_id)))
+            ->update(['category_id' => $categoryId]);
+    }
+
     public function productSuppliers(): HasMany
     {
         return $this->hasMany(ProductSupplier::class);
@@ -102,6 +141,11 @@ class Product extends Model
     public function barcodes(): HasMany
     {
         return $this->hasMany(ProductBarcode::class);
+    }
+
+    public function images(): HasMany
+    {
+        return $this->hasMany(ProductImage::class)->orderBy('position')->orderBy('id');
     }
 
     public function suppliers(): BelongsToMany

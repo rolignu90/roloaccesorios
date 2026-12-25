@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Ecommerce;
 
 use App\Support\ElSalvadorGeo;
+use App\Support\StorePayments;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -18,9 +19,8 @@ class StoreEcommerceOrderRequest extends FormRequest
     {
         return [
             'external_order_id' => ['required', 'string', 'max:100'],
-            'payment_method' => ['required', Rule::in(['cash', 'transfer'])],
+            'payment_method' => ['required', Rule::in(StorePayments::checkout())],
             'has_shipping' => ['sometimes', 'boolean'],
-            'shipping_amount' => ['nullable', 'numeric', 'min:0'],
             'shipping_carrier_id' => [
                 'nullable',
                 Rule::requiredIf(fn () => $this->boolean('has_shipping', true)),
@@ -47,7 +47,7 @@ class StoreEcommerceOrderRequest extends FormRequest
     {
         return [
             'external_order_id.required' => 'Indica external_order_id (idempotencia).',
-            'payment_method.in' => 'payment_method debe ser cash o transfer.',
+            'payment_method.in' => 'Ese método de pago no está activo en la tienda.',
             'customer.phone.required' => 'El teléfono del cliente es obligatorio.',
             'items.required' => 'Agrega al menos un ítem.',
             'shipping_carrier_id.required' => 'Selecciona shipping_carrier_id cuando has_shipping=true.',

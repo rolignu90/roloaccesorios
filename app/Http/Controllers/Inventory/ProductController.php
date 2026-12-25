@@ -6,12 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\BulkUpdateProductPricesRequest;
 use App\Http\Requests\Inventory\StoreProductRequest;
 use App\Http\Requests\Inventory\UpdateProductRequest;
+use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductFamily;
 use App\Models\Supplier;
+use App\Services\ProductFamilyService;
 use App\Services\ProductPriceExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -20,7 +24,7 @@ class ProductController extends Controller
     public function index(Request $request): View
     {
         $products = Product::query()
-            ->with(['productSuppliers.supplier'])
+            ->with(['productSuppliers.supplier', 'family' => fn ($q) => $q->withCount('products')])
             ->withSum('inventoryLots as stock_on_hand', 'quantity_remaining')
             ->when(! $request->boolean('show_inactive'), fn ($q) => $q->where('is_active', true))
             ->when($request->filled('q'), function ($query) use ($request) {
@@ -45,7 +49,7 @@ class ProductController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('inventory.products.create', compact('suppliers'));
+        return view('inventory.products.create', ['suppliers' => $suppliers, 'categories' => Category::tree()]);
     }
 
     public function duplicate(Product $product): View
@@ -75,6 +79,7 @@ class ProductController extends Controller
             'suppliers' => $suppliers,
             'stockOnHand' => 0,
             'sourceProduct' => $product,
+            'categories' => Category::tree(),
         ]);
     }
 
@@ -101,8 +106,10 @@ class ProductController extends Controller
     public function show(Product $product): View
     {
         $product->load([
+            'family.products:id,product_family_id,code,variant,name',
             'productSuppliers.supplier',
             'barcodes.supplier:id,name',
+            'images',
             'inventoryLots' => fn ($q) => $q->with('supplier')->orderByDesc('received_at')->orderByDesc('id'),
         ]);
 
@@ -113,7 +120,7 @@ class ProductController extends Controller
 
     public function edit(Product $product): View
     {
-        $product->load('productSuppliers')
+        $product->load(['productSuppliers', 'family.products'])
             ->loadSum('inventoryLots as stock_on_hand', 'quantity_remaining');
 
         $suppliers = Supplier::query()
@@ -124,10 +131,11 @@ class ProductController extends Controller
             'product' => $product,
             'suppliers' => $suppliers,
             'stockOnHand' => (int) ($product->stock_on_hand ?? 0),
+            'categories' => Category::tree(),
         ]);
     }
 
-    public function update(UpdateProductRequest $request, Product $product): RedirectResponse
+    public function update(UpdateProductRequest $request, Product $product, ProductFamilyService $families): RedirectResponse
     {
         $data = $request->safe()->except(['suppliers', 'sale_price_with_vat', 'wholesale_price_with_vat']);
         $data['sale_price_without_vat'] = price_without_vat($request->input('sale_price_with_vat', 0));
@@ -137,14 +145,24 @@ class ProductController extends Controller
             : price_without_vat($wholesale);
         $data = Product::legacyPromoFromChannels($data);
 
-        DB::transaction(function () use ($request, $product, $data) {
+        $siblings = DB::transaction(function () use ($request, $product, $data, $families) {
             $product->update($data);
             $product->syncSuppliers($request->input('suppliers', []));
+            if ($product->product_family_id) {
+                $product->assignCategory($product->category_id);
+            }
+
+            return $families->propagate($product, promos: $request->boolean('promo_family'));
         });
+
+        $message = 'Producto actualizado correctamente.';
+        if ($siblings > 0) {
+            $message .= " También se aplicó a {$siblings} variante".($siblings === 1 ? '' : 's').' de la familia.';
+        }
 
         return redirect()
             ->route('inventory.products.index')
-            ->with('success', 'Producto actualizado correctamente.');
+            ->with('success', $message);
     }
 
     public function destroy(Product $product): RedirectResponse
@@ -193,20 +211,25 @@ class ProductController extends Controller
         ]);
     }
 
-    public function updateBulkPrices(BulkUpdateProductPricesRequest $request): RedirectResponse
+    public function updateBulkPrices(BulkUpdateProductPricesRequest $request, ProductFamilyService $families): RedirectResponse
     {
-        $rows = $request->validated('products');
+        $rows = collect($request->validated('products'))->keyBy('id');
         $updated = 0;
 
-        DB::transaction(function () use ($rows, &$updated) {
-            foreach ($rows as $row) {
-                $product = Product::query()->lockForUpdate()->findOrFail($row['id']);
+        DB::transaction(function () use ($rows, $families, &$updated) {
+            $products = Product::query()->whereKey($rows->keys())->lockForUpdate()->get()->keyBy('id');
+            $sharedPrice = ProductFamily::query()->whereKey($products->pluck('product_family_id')->filter()->unique())->get()
+                ->filter(fn (ProductFamily $f) => $f->shares('price'))->pluck('id')->all();
+            $changes = [];
+
+            foreach ($rows as $id => $row) {
+                $product = $products->get($id) ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel(Product::class, [$id]);
 
                 $promoOn = (bool) ($row['promo_active'] ?? false);
                 $promoType = $promoOn ? ($row['promo_type'] ?? Product::PROMO_AMOUNT) : null;
                 $promoValue = $promoOn ? $row['promo_value'] : null;
 
-                $product->update(array_merge([
+                $product->fill(array_merge([
                     'sale_price_without_vat' => price_without_vat($row['sale_price_with_vat']),
                     'wholesale_price_without_vat' => $row['wholesale_price_with_vat'] === null
                         ? null
@@ -222,7 +245,33 @@ class ProductController extends Controller
                     'promo_web_type' => $promoType,
                     'promo_web_value' => $promoValue,
                 ])));
+
+                if (in_array($product->product_family_id, $sharedPrice, true) && $product->isDirty(ProductFamilyService::PRICE_FIELDS)) {
+                    $changes[$product->product_family_id][] = $product;
+                }
+            }
+
+            foreach ($changes as $members) {
+                $prices = collect($members)->map(fn (Product $p) => [(string) $p->sale_price_without_vat, (string) $p->wholesale_price_without_vat])->unique();
+                if ($prices->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'products' => 'Cambiaste a precios distintos productos de la misma familia ('
+                            .collect($members)->pluck('code')->implode(', ').'). Comparten precio: cambia solo uno.',
+                    ]);
+                }
+            }
+
+            $familyPrices = collect($changes)->map(fn (array $members) => $members[0]->only(ProductFamilyService::PRICE_FIELDS));
+            foreach ($products as $product) {
+                if ($product->product_family_id !== null && $familyPrices->has($product->product_family_id)) {
+                    $product->fill($familyPrices[$product->product_family_id]);
+                }
+                $product->save();
                 $updated++;
+            }
+
+            foreach ($changes as $members) {
+                $families->propagate($members[0], ProductFamilyService::PRICE_FIELDS, suppliers: false);
             }
         });
 

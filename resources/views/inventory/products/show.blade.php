@@ -9,6 +9,19 @@
 @endphp
 
 <x-page-header :title="$product->name" :subtitle="'Código '.$product->code" :back="route('inventory.products.index')" backLabel="Productos">
+    @if ($product->family)
+        <div class="cluster mt-2">
+            <span class="muted">Familia</span>
+            <a href="{{ route('inventory.families.show', $product->family) }}"><x-badge tone="dark">{{ $product->family->name }}</x-badge></a>
+            @foreach ($product->family->products as $sibling)
+                @if ($sibling->id === $product->id)
+                    <x-badge tone="accent">{{ $sibling->variant ?: $sibling->code }}</x-badge>
+                @else
+                    <a href="{{ route('inventory.products.show', $sibling) }}"><x-badge tone="neutral">{{ $sibling->variant ?: $sibling->code }}</x-badge></a>
+                @endif
+            @endforeach
+        </div>
+    @endif
     @if ($product->free_shipping || $product->on_demand)
         <div class="cluster mt-2">
             @if ($product->free_shipping)
@@ -132,6 +145,61 @@
         @endif
     </section>
 </div>
+
+<section class="card card-flush mb-4" aria-labelledby="product-photos">
+    <div class="card-header">
+        <div>
+            <h2 id="product-photos">Fotos para la tienda</h2>
+            <span class="muted">La primera es la principal en roloaccesorios.com. Hasta {{ \App\Services\ProductImageService::MAX_PER_PRODUCT }} fotos; se achican solas.</span>
+        </div>
+    </div>
+    @if ($product->images->isNotEmpty())
+        <div class="card-body photo-grid">
+            @foreach ($product->images as $image)
+                <figure class="photo-tile">
+                    <a href="{{ $image->url() }}" target="_blank" rel="noopener"><img src="{{ $image->url() }}" alt="{{ $product->name }} — foto {{ $loop->iteration }}" loading="lazy"></a>
+                    <figcaption>
+                        @if ($loop->first)
+                            <x-badge tone="ok">Principal</x-badge>
+                        @else
+                            @can('inventory.manage')
+                                <form method="POST" action="{{ route('inventory.products.images.primary', [$product, $image]) }}">
+                                    @csrf
+                                    <button class="btn btn-sm btn-ghost" type="submit">Hacer principal</button>
+                                </form>
+                            @endcan
+                        @endif
+                        @can('inventory.manage')
+                            <form method="POST" action="{{ route('inventory.products.images.destroy', [$product, $image]) }}" onsubmit="return confirm('¿Quitar esta foto de la tienda?')">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-sm btn-ghost text-danger" type="submit">Quitar</button>
+                            </form>
+                        @endcan
+                    </figcaption>
+                </figure>
+            @endforeach
+        </div>
+    @else
+        <x-empty title="Sin fotos">En la tienda se verá un espacio vacío hasta que subas una.</x-empty>
+    @endif
+    @can('inventory.manage')
+        @if ($product->images->count() < \App\Services\ProductImageService::MAX_PER_PRODUCT)
+            <hr class="divider m-0">
+            <div class="card-body">
+                <form method="POST" action="{{ route('inventory.products.images.store', $product) }}" enctype="multipart/form-data" class="filters">
+                    @csrf
+                    <x-field label="Agregar fotos" for="new_photos" class="filter-wide" :error="$errors->first('photos') ?: $errors->first('photos.*')">
+                        <input id="new_photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple required>
+                    </x-field>
+                    <div class="filters-actions">
+                        <button class="btn" type="submit">Subir</button>
+                    </div>
+                </form>
+            </div>
+        @endif
+    @endcan
+</section>
 
 <section class="card card-flush mb-4" aria-labelledby="product-barcodes">
     <div class="card-header">

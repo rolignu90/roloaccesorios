@@ -82,6 +82,9 @@
                         {{ $product->name }}
                     </a>
                     <div class="tree-product-meta">
+                        @if ($product->family)
+                            <a href="{{ route('inventory.families.show', $product->family) }}" title="Familia {{ $product->family->name }}"><x-badge tone="dark">Familia · {{ $product->family->products_count }} variantes</x-badge></a>
+                        @endif
                         <x-badge tone="dark" plain>Venta {{ money($product->salePriceWithVat()) }} c/IVA</x-badge>
                         @if ($product->hasActivePromo())
                             <x-badge tone="accent">{{ $product->promoBadgeLabel() }}</x-badge>

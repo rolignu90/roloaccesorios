@@ -34,6 +34,7 @@ class UpdateProductRequest extends FormRequest
             'wholesale_price_with_vat' => ['nullable', 'numeric', 'min:0'],
             ...$this->channelPromoRules(),
             'min_stock' => ['required', 'integer', 'min:0'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'is_active' => ['sometimes', 'boolean'],
             'free_shipping' => ['sometimes', 'boolean'],
             'on_demand' => ['sometimes', 'boolean'],

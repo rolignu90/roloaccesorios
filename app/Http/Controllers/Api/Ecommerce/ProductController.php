@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Ecommerce;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Ecommerce\ProductResource;
 use App\Models\Product;
+use App\Models\Sale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -13,8 +14,10 @@ class ProductController extends Controller
     public function index(): AnonymousResourceCollection
     {
         $products = Product::query()
-            ->where('is_active', true)
+            ->visibleInStore()
+            ->with(['images', 'family', 'category.parent'])
             ->withSum('inventoryLots as stock_on_hand', 'quantity_remaining')
+            ->withSum(['saleItems as units_sold' => fn ($q) => $q->whereHas('sale', fn ($s) => $s->whereNotIn('status', [Sale::STATUS_VOIDED, Sale::STATUS_RETURNED]))], 'quantity')
             ->orderBy('name')
             ->get();
 
@@ -24,7 +27,7 @@ class ProductController extends Controller
     public function show(string $code): ProductResource|JsonResponse
     {
         $product = Product::query()
-            ->where('is_active', true)
+            ->visibleInStore()
             ->where('code', $code)
             ->withSum('inventoryLots as stock_on_hand', 'quantity_remaining')
             ->first();

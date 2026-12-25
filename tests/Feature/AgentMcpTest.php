@@ -42,7 +42,7 @@ class AgentMcpTest extends TestCase
         $this->rpc('ping', [], 'wrong')->assertUnauthorized();
 
         config(['agent.mcp_token' => '']);
-        $this->rpc('ping')->assertStatus(503);
+        $this->rpc('ping')->assertUnauthorized();
     }
 
     public function test_initialize_and_list_tools(): void
@@ -67,7 +67,9 @@ class AgentMcpTest extends TestCase
         $this->postJson('/api/mcp/'.$this->mcp, ['jsonrpc' => '2.0', 'id' => 7, 'method' => 'ping'])
             ->assertOk()
             ->assertJsonPath('id', 7);
-        $this->postJson('/api/mcp/nope', ['jsonrpc' => '2.0', 'id' => 7, 'method' => 'ping'])->assertUnauthorized();
+        $this->postJson('/api/mcp/nope', ['jsonrpc' => '2.0', 'id' => 7, 'method' => 'ping'])
+            ->assertUnauthorized()
+            ->assertHeader('WWW-Authenticate', 'Bearer resource_metadata="http://crm.test/.well-known/oauth-protected-resource/api/mcp/nope", scope="crm"');
     }
 
     public function test_create_product_needs_confirmation_then_runs_once(): void

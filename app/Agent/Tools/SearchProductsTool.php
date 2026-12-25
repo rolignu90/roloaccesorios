@@ -16,7 +16,7 @@ class SearchProductsTool extends Tool
 
     public function description(): string
     {
-        return 'Busca productos por código, nombre o como lo escriben en WhatsApp ("enchufe", "slider rojo"). Devuelve precio de venta con IVA, stock y si se vende bajo pedido.';
+        return 'Busca productos por código, nombre o como lo escriben en WhatsApp ("enchufe", "slider rojo"). Devuelve precio de venta con IVA, stock y si se vende bajo pedido. Los productos con la misma "family" son variantes (colores) del mismo artículo: si el usuario no dijo cuál, pregúntale la variante mostrando las opciones con su stock en vez de elegir tú.';
     }
 
     public function inputSchema(): array
@@ -52,7 +52,7 @@ class SearchProductsTool extends Tool
         $alias = $term !== '' ? WhatsAppProductCatalog::resolve($term) : null;
 
         $products = Product::query()
-            ->with(['productSuppliers.supplier'])
+            ->with(['productSuppliers.supplier', 'family'])
             ->withSum('inventoryLots as stock_on_hand', 'quantity_remaining')
             ->when(empty($args['include_inactive']), fn ($q) => $q->where('is_active', true))
             ->when($term !== '', function ($q) use ($term, $alias) {
@@ -97,6 +97,10 @@ class SearchProductsTool extends Tool
                     'free_shipping' => (bool) $p->free_shipping,
                     'is_active' => (bool) $p->is_active,
                 ];
+                if ($p->family) {
+                    $row['family'] = $p->family->name;
+                    $row['variant'] = $p->variant;
+                }
                 if ($showCost) {
                     $preferred = $p->productSuppliers->sortByDesc('is_preferred')->first();
                     $row['supplier'] = $preferred?->supplier?->name;

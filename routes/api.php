@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Ecommerce\ComboController;
 use App\Http\Controllers\Api\Ecommerce\OrderController;
 use App\Http\Controllers\Api\Ecommerce\ProductController;
 use App\Http\Controllers\Api\Ecommerce\ShippingCarrierController;
+use App\Http\Controllers\Api\Ecommerce\StoreSettingsController;
 use App\Http\Controllers\Api\WhatsAppCloudWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,6 +22,8 @@ Route::prefix('ecommerce/v1')
         Route::get('products/{code}', [ProductController::class, 'show']);
         Route::get('combos', [ComboController::class, 'index']);
         Route::get('shipping-carriers', [ShippingCarrierController::class, 'index']);
+        Route::get('settings', [StoreSettingsController::class, 'settings']);
+        Route::get('geo', [StoreSettingsController::class, 'geo']);
 
         Route::post('orders', [OrderController::class, 'store']);
         Route::get('orders/by-number/{number}', [OrderController::class, 'showByNumber']);

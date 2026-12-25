@@ -48,6 +48,7 @@ class FifoInventoryService
             $productSupplier->update([
                 'purchase_price' => $unitPrice,
             ]);
+            app(ProductFamilyService::class)->propagate($product, [], suppliers: true);
 
             $covered = $this->coverOnDemandAllocations($lot, $quantity, $unitPrice);
             $remaining = $quantity - $covered;

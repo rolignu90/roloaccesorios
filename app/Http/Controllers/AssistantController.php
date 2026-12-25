@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Agent\Assistant\AssistantService;
 use App\Agent\Assistant\ChatClient;
 use App\Models\AgentAction;
+use App\Models\OAuthAccessToken;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -45,8 +46,17 @@ class AssistantController extends Controller
             }
         }
 
+        $connections = OAuthAccessToken::query()
+            ->where('user_id', $user->id)
+            ->whereNull('revoked_at')
+            ->where('refresh_expires_at', '>', now())
+            ->with('client')
+            ->latest()
+            ->get();
+
         return view('assistant.index', [
             'entries' => $entries,
+            'connections' => $connections,
             'configured' => ChatClient::configured(),
             'model' => config('agent.assistant.model'),
         ]);

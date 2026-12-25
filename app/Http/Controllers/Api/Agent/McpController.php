@@ -7,9 +7,14 @@ use App\Agent\AgentToolbox;
 use App\Agent\ToolContext;
 use App\Agent\ToolException;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\OAuthController;
+use App\Models\OAuthAccessToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
@@ -17,23 +22,69 @@ use Throwable;
  */
 class McpController extends Controller
 {
-    private const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+    private const PROTOCOL_VERSIONS = ['2025-06-18', '2025-11-25', '2025-03-26', '2024-11-05'];
+
+    private ToolContext $ctx;
 
     public function __construct(private AgentToolbox $toolbox) {}
 
+    /**
+     * Token fijo (AGENT_MCP_TOKEN, en la ruta o Bearer) = acceso total sin usuario.
+     * Bearer OAuth = el usuario que autorizó, con sus permisos.
+     */
+    private function authenticate(Request $request, ?string $pathToken): ?ToolContext
+    {
+        $bearer = preg_match('/^Bearer\s+(\S+)$/i', (string) $request->header('Authorization', ''), $m) ? $m[1] : '';
+        $configured = (string) config('agent.mcp_token', '');
+
+        foreach (array_filter([$pathToken, $bearer]) as $given) {
+            if ($configured !== '' && hash_equals($configured, $given)) {
+                return ToolContext::mcp();
+            }
+        }
+
+        if ($bearer !== '') {
+            $token = OAuthAccessToken::findActive($bearer);
+            if ($token) {
+                if (! $token->last_used_at || $token->last_used_at->lt(now()->subMinutes(5))) {
+                    $token->forceFill(['last_used_at' => now()])->save();
+                }
+
+                return ToolContext::mcp($token->user);
+            }
+        }
+
+        return null;
+    }
+
     public function handle(Request $request, ?string $token = null): JsonResponse|Response
     {
-        $configured = (string) config('agent.mcp_token', '');
-        if ($configured === '') {
-            return response()->json(['message' => 'MCP no configurado (AGENT_MCP_TOKEN).'], 503);
+        $ctx = $this->authenticate($request, $token);
+        if (config('agent.mcp_debug')) {
+            self::debugLog()->info('mcp hit', [
+                'http' => $request->method(),
+                'path_has_token' => $token !== null,
+                'auth_header' => $request->hasHeader('Authorization') ? (str_starts_with(strtolower((string) $request->header('Authorization')), 'bearer ') ? 'bearer' : 'other') : 'none',
+                'result' => $ctx ? ($ctx->user ? 'oauth:'.$ctx->user->id : 'static') : 'unauthorized',
+                'ua' => $request->userAgent(),
+            ]);
         }
-
-        $given = $token ?? (preg_match('/^Bearer\s+(\S+)$/i', (string) $request->header('Authorization', ''), $m) ? $m[1] : '');
-        if ($given === '' || ! hash_equals($configured, $given)) {
-            return response()->json(['message' => 'No autorizado.'], 401);
+        if (! $ctx) {
+            return response()->json(['message' => 'No autorizado.'], 401, [
+                'WWW-Authenticate' => 'Bearer resource_metadata="'.OAuthController::resourceMetadataUrl($request->path()).'", scope="crm"',
+            ]);
         }
+        $this->ctx = $ctx;
 
         $payload = json_decode($request->getContent(), true);
+        if (config('agent.mcp_debug')) {
+            $this->debugLog()->info('mcp request', [
+                'method' => is_array($payload) ? ($payload['method'] ?? array_column($payload, 'method')) : null,
+                'id' => $payload['id'] ?? null,
+                'params' => is_array($payload) && ($payload['method'] ?? null) !== 'tools/call' ? ($payload['params'] ?? null) : null,
+                'headers' => array_intersect_key($request->headers->all(), array_flip(['user-agent', 'accept', 'content-type', 'mcp-protocol-version', 'mcp-session-id'])),
+            ]);
+        }
         if (! is_array($payload)) {
             return response()->json($this->error(null, -32700, 'JSON inválido.'));
         }
@@ -45,8 +96,21 @@ class McpController extends Controller
         }
 
         $response = $this->dispatch($payload);
+        if ($response === null) {
+            return response()->noContent(202);
+        }
 
-        return $response === null ? response()->noContent(202) : response()->json($response);
+        $headers = ($payload['method'] ?? null) === 'initialize' ? ['Mcp-Session-Id' => (string) Str::uuid()] : [];
+        if (config('agent.mcp_debug')) {
+            $this->debugLog()->info('mcp response', ['method' => $payload['method'] ?? null, 'body' => mb_substr(json_encode($response, JSON_UNESCAPED_UNICODE), 0, 600)]);
+        }
+
+        return response()->json($response, 200, $headers);
+    }
+
+    public static function debugLog(): LoggerInterface
+    {
+        return Log::build(['driver' => 'single', 'path' => storage_path('logs/mcp.log'), 'level' => 'debug']);
     }
 
     public function info(): JsonResponse
@@ -74,7 +138,7 @@ class McpController extends Controller
         return match ($message['method']) {
             'initialize' => $this->result($id, $this->initialize($params)),
             'ping' => $this->result($id, new \stdClass),
-            'tools/list' => $this->result($id, ['tools' => $this->toolbox->definitions(ToolContext::mcp(), true)]),
+            'tools/list' => $this->result($id, ['tools' => $this->toolbox->definitions($this->ctx, true)]),
             'tools/call' => $this->result($id, $this->callTool($params)),
             'resources/list' => $this->result($id, ['resources' => []]),
             'prompts/list' => $this->result($id, ['prompts' => []]),
@@ -108,7 +172,7 @@ class McpController extends Controller
         $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
 
         try {
-            $data = $this->toolbox->call($name, $args, ToolContext::mcp());
+            $data = $this->toolbox->call($name, $args, $this->ctx);
             $isError = ($data['status'] ?? null) === 'failed';
         } catch (ToolException $e) {
             $data = ['error' => $e->getMessage()];

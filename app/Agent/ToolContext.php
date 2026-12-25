@@ -6,8 +6,8 @@ use App\Models\AgentAction;
 use App\Models\User;
 
 /**
- * Quién usa las herramientas. El conector MCP entra con un token propio y tiene acceso
- * a todas; el asistente del CRM usa los permisos del usuario que inició sesión.
+ * Quién usa las herramientas. El conector MCP con el token fijo no tiene usuario y tiene acceso
+ * a todas; con OAuth o desde el asistente del CRM se usan los permisos del usuario.
  */
 final class ToolContext
 {
@@ -16,9 +16,9 @@ final class ToolContext
         public readonly ?User $user,
     ) {}
 
-    public static function mcp(): self
+    public static function mcp(?User $user = null): self
     {
-        return new self(AgentAction::CHANNEL_MCP, null);
+        return new self(AgentAction::CHANNEL_MCP, $user);
     }
 
     public static function assistant(User $user): self

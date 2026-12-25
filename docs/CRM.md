@@ -197,10 +197,12 @@ Duplicar: `GET logistics/shipments/{shipment}/duplicate` (`logistics.shipments.d
 
 Prefijo `/api/ecommerce/v1`, middleware `ecommerce.api`, token `ECOMMERCE_API_TOKEN`. Ver `docs/ecommerce-api.md`.
 
-- GET productos, combos, carriers.
-- POST órdenes y GET por número o `external_order_id`.
-- Vendedor de esas órdenes: `ECOMMERCE_SELLER_CODE` default `WEB`.
-- `ECOMMERCE_ALLOW_ON_DEMAND` default true.
+- GET productos (con fotos, familia y variante), combos, carriers, `settings` y `geo`.
+- POST órdenes (`cash`, `transfer` o `card`) y GET por número o `external_order_id`. El cobro con tarjeta lo confirma la tienda antes de crear la venta.
+- En Configuración → Tienda en línea se activan o apagan Comprar por WhatsApp, contra entrega, transferencia y tarjeta.
+- Vendedor de esas órdenes: `ECOMMERCE_SELLER_CODE` default `WEB`. Courier: `ECOMMERCE_CARRIER_ID` default 1.
+- Siempre exige stock salvo productos bajo pedido. El envío lo decide el CRM (`ECOMMERCE_DEFAULT_SHIPPING`, $0 si algún producto tiene envío gratis).
+- Fotos por producto en `product_images` (disco `public`, WebP de hasta 1600 px), se suben desde la ficha del producto.
 
 `EcommerceOrderService` crea la venta por el mismo `SaleService`.
 

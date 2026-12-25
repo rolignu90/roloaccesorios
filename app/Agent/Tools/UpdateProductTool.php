@@ -8,6 +8,7 @@ use App\Agent\ToolException;
 use App\Agent\Tools\Concerns\ResolvesCatalog;
 use App\Models\Product;
 use App\Models\ProductSupplier;
+use App\Services\ProductFamilyService;
 use Illuminate\Support\Facades\DB;
 
 class UpdateProductTool extends Tool
@@ -99,6 +100,10 @@ class UpdateProductTool extends Tool
         if ($supplierChange) {
             $lines[] = $supplierChange['label'];
         }
+        $siblings = $this->familySiblings($product, $changes, $supplierChange);
+        if ($siblings > 0) {
+            $lines[] = "también se aplica a {$siblings} variante".($siblings === 1 ? '' : 's').' de la familia «'.$product->family?->name.'»';
+        }
 
         return [
             'summary' => "Cambiar {$product->code} «{$product->name}»: ".implode('; ', $lines).'.',
@@ -146,6 +151,10 @@ class UpdateProductTool extends Tool
                 }
                 $row->is_preferred = (bool) $row->is_preferred;
                 $row->save();
+            }
+
+            if ($this->familySiblings($product, $changes, $supplierChange) > 0) {
+                app(ProductFamilyService::class)->propagate($product->refresh());
             }
         });
 
@@ -222,6 +231,30 @@ class UpdateProductTool extends Tool
         }
 
         return ['supplier_id' => $supplier->id, 'label' => $label];
+    }
+
+    /**
+     * Variantes de la familia que reciben el cambio (solo si toca datos compartidos).
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    private function familySiblings(Product $product, array $changes, ?array $supplierChange): int
+    {
+        $family = $product->family;
+        if ($family === null) {
+            return 0;
+        }
+        $changed = array_map(fn (string $field) => match ($field) {
+            'precio con IVA' => 'sale_price_without_vat',
+            'mayoreo con IVA' => 'wholesale_price_without_vat',
+            default => $field,
+        }, array_keys($changes));
+        $shared = array_intersect($changed, $family->sharedFields()) !== [] || ($supplierChange !== null && $family->shares('suppliers'));
+        if (! $shared) {
+            return 0;
+        }
+
+        return Product::query()->where('product_family_id', $family->id)->whereKeyNot($product->id)->count();
     }
 
     private function show(mixed $value): string

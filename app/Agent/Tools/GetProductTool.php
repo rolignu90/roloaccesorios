@@ -6,6 +6,8 @@ use App\Agent\Tool;
 use App\Agent\ToolContext;
 use App\Agent\Tools\Concerns\ResolvesCatalog;
 use App\Models\InventoryLot;
+use App\Models\Product;
+use App\Models\ProductFamily;
 use App\Models\ProductSupplier;
 
 class GetProductTool extends Tool
@@ -44,7 +46,7 @@ class GetProductTool extends Tool
     public function run(array $args, ToolContext $ctx): array
     {
         $product = $this->productByCode($args['code']);
-        $product->load(['productSuppliers.supplier']);
+        $product->load(['productSuppliers.supplier', 'family.products' => fn ($q) => $q->withSum('inventoryLots as stock_on_hand', 'quantity_remaining')]);
         $showCost = $ctx->can('inventory.costs');
 
         $lots = InventoryLot::query()
@@ -70,6 +72,18 @@ class GetProductTool extends Tool
             'free_shipping' => (bool) $product->free_shipping,
             'is_active' => (bool) $product->is_active,
             'url' => $this->productUrl($product),
+            'family' => $product->family ? [
+                'name' => $product->family->name,
+                'variant' => $product->variant,
+                'shared' => array_map(fn (string $g) => ProductFamily::GROUP_LABELS[$g], $product->family->sharedGroups()),
+                'variants' => $product->family->products->map(fn (Product $v) => [
+                    'code' => $v->code,
+                    'variant' => $v->variant,
+                    'price_with_vat' => $v->salePriceWithVat(),
+                    'stock' => (int) ($v->stock_on_hand ?? 0),
+                    'is_active' => (bool) $v->is_active,
+                ])->values()->all(),
+            ] : null,
             'suppliers' => $product->productSuppliers->map(fn (ProductSupplier $row) => array_filter([
                 'supplier' => $row->supplier?->name,
                 'supplier_id' => $row->supplier_id,

@@ -10,6 +10,21 @@
     </x-slot:actions>
 </x-page-header>
 
+@if ($product->family)
+    @php $others = $product->family->products->where('id', '!=', $product->id); @endphp
+    <x-alert tone="info">
+        Este producto es la variante <strong>{{ $product->variant ?: $product->code }}</strong> de la familia
+        <a href="{{ route('inventory.families.show', $product->family) }}">{{ $product->family->name }}</a>.
+        @if ($product->family->sharedGroups() === [])
+            Esta familia no comparte datos: lo que guardes aquí es solo de este producto.
+        @else
+            {{ collect($product->family->sharedGroups())->map(fn ($g) => \App\Models\ProductFamily::GROUP_LABELS[$g])->implode(', ') }}
+            se aplican también a {{ $others->count() }} variante{{ $others->count() === 1 ? '' : 's' }}: {{ $others->map(fn ($p) => $p->variant ?: $p->code)->implode(', ') }}.
+            Lo demás (nombre, código, estado y promociones) es solo de este producto.
+        @endif
+    </x-alert>
+@endif
+
 <div class="card">
     <form method="POST" action="{{ route('inventory.products.update', $product) }}">
         @csrf

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Models\ProductFamily;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -42,8 +43,9 @@ class FreeShippingController extends Controller
             'product_ids.required' => 'Selecciona al menos un producto.',
         ]);
 
+        $familyIds = $this->shippingFamilies(Product::query()->whereIn('id', $data['product_ids'])->pluck('product_family_id'));
         Product::query()
-            ->whereIn('id', $data['product_ids'])
+            ->where(fn ($q) => $q->whereIn('id', $data['product_ids'])->orWhereIn('product_family_id', $familyIds))
             ->update(['free_shipping' => true]);
 
         return redirect()
@@ -53,10 +55,28 @@ class FreeShippingController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
-        $product->update(['free_shipping' => false]);
+        $familyIds = $this->shippingFamilies(collect([$product->product_family_id]));
+        Product::query()
+            ->where(fn ($q) => $q->whereKey($product->id)->orWhereIn('product_family_id', $familyIds))
+            ->update(['free_shipping' => false]);
+
+        $name = $familyIds->isNotEmpty() ? 'La familia «'.$product->family->name.'»' : $product->name;
 
         return redirect()
             ->route('inventory.free-shipping.index')
-            ->with('success', "{$product->name} ya no tiene envío gratis.");
+            ->with('success', "{$name} ya no tiene envío gratis.");
+    }
+
+    /**
+     * Familias que comparten envío gratis.
+     *
+     * @param  \Illuminate\Support\Collection<int, int|null>  $ids
+     * @return \Illuminate\Support\Collection<int, int>
+     */
+    private function shippingFamilies(\Illuminate\Support\Collection $ids): \Illuminate\Support\Collection
+    {
+        return ProductFamily::query()->whereKey($ids->filter()->unique()->values())->get()
+            ->filter(fn (ProductFamily $family) => $family->shares('shipping'))
+            ->pluck('id');
     }
 }

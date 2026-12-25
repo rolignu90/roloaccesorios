@@ -66,9 +66,7 @@ class EcommerceOrderService
                 ]);
             }
 
-            if (! config('ecommerce.allow_on_demand', true)) {
-                $this->assertStockAvailable($items, $combos);
-            }
+            $this->assertStockAvailable($items, $combos);
 
             $hasShipping = array_key_exists('has_shipping', $payload)
                 ? (bool) $payload['has_shipping']
@@ -94,8 +92,7 @@ class EcommerceOrderService
                     'payment_method' => $payload['payment_method'],
                     'has_shipping' => $hasShipping,
                     'shipping_carrier_id' => $hasShipping ? (int) $payload['shipping_carrier_id'] : null,
-                    'shipping_amount' => $payload['shipping_amount']
-                        ?? config('ecommerce.default_shipping_amount'),
+                    'shipping_amount' => config('ecommerce.default_shipping_amount'),
                     'notes' => $payload['notes'] ?? null,
                     'channel' => Sale::CHANNEL_ECOMMERCE,
                     'external_order_id' => $externalId,
